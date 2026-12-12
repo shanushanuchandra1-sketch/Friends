@@ -111,6 +111,15 @@ router.post("/login", loginLimit, async (req, res) => {
       });
     }
 
+    if (user.status && user.status !== "active") {
+      return res.status(403).json({
+        success: false,
+        message: user.status === "banned"
+          ? "This account has been banned"
+          : "This account is currently suspended"
+      });
+    }
+
     res.json({
       success: true,
       message: "Login successful",

@@ -11,10 +11,19 @@ require("dotenv").config();
 
 const Conversation = require("./models/Conversation");
 const Message = require("./models/Message");
+const User = require("./models/User");
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
+app.set("io", io);
+
+const onlineUsers = new Map();
+
+function broadcastOnlineUsers() {
+  io.emit("online-users", Array.from(onlineUsers.keys()));
+}
+
 
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json({ limit: "2mb" }));
@@ -26,6 +35,7 @@ app.use("/api", rateLimit({
 
 app.use("/api/auth", require("./routes/auth"));
 app.use("/api/social", require("./routes/social"));
+app.use("/api/admin", require("./routes/admin"));
 app.use(express.static(path.join(__dirname, "public")));
 
 app.get("/api/health", (req, res) => {
@@ -37,21 +47,60 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-io.use((socket, next) => {
+io.use(async (socket, next) => {
   try {
     const token = socket.handshake.auth?.token;
     if (!token) return next(new Error("Authentication required"));
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const user = await User.findById(decoded.sub).select("status name");
+
+    if (!user || (user.status && user.status !== "active")) {
+      return next(new Error("Account is not active"));
+    }
+
     socket.userId = decoded.sub;
     next();
   } catch {
-    next(new Error("Invalid or expired authentication"));
+    next(new Error("Invalid, expired, or inactive account"));
   }
 });
 
 io.on("connection", socket => {
   console.log("Authenticated user connected:", socket.userId);
+
+  const connectedUserId = String(socket.userId);
+  if (!onlineUsers.has(connectedUserId)) {
+    onlineUsers.set(connectedUserId, new Set());
+  }
+  onlineUsers.get(connectedUserId).add(socket.id);
+  broadcastOnlineUsers();
+
+  socket.on("typing", async data => {
+    try {
+      const conversationId = String(data?.conversationId || "");
+      if (!mongoose.isValidObjectId(conversationId)) return;
+
+      const room = `conversation:${conversationId}`;
+      if (!socket.rooms.has(room)) return;
+
+      const conversation = await Conversation.findOne({
+        _id: conversationId,
+        participants: socket.userId
+      }).select("_id");
+
+      if (!conversation) return;
+
+      socket.to(room).emit("typing-status", {
+        conversationId,
+        senderId: String(socket.userId),
+        isTyping: data?.isTyping === true
+      });
+    } catch (error) {
+      console.error("Typing event error:", error.message);
+    }
+  });
+
 
   socket.on("join-conversation", async (conversationId, callback) => {
     try {
@@ -94,22 +143,57 @@ io.on("connection", socket => {
         return callback?.({ success: false, message: "Access denied" });
       }
 
+      let replyTo = null;
+      if (data?.replyTo) {
+        if (!mongoose.isValidObjectId(data.replyTo)) {
+          return callback?.({ success: false, message: "Invalid reply target" });
+        }
+
+        const original = await Message.findOne({
+          _id: data.replyTo,
+          conversation: conversation._id
+        });
+
+        if (!original) {
+          return callback?.({ success: false, message: "Original message not found" });
+        }
+
+        replyTo = original._id;
+      }
+
       const saved = await Message.create({
         conversation: conversation._id,
         sender: socket.userId,
-        message: messageText
+        message: messageText,
+        replyTo
       });
 
       conversation.lastMessage = messageText;
       conversation.lastMessageAt = saved.createdAt;
       await conversation.save();
 
+      let replySummary = null;
+      if (replyTo) {
+        const original = await Message.findById(replyTo).populate("sender", "name");
+        if (original) {
+          replySummary = {
+            id: String(original._id),
+            senderName: original.sender?.name || "Unknown",
+            message: original.message
+          };
+        }
+      }
+
       const payload = {
         id: String(saved._id),
         conversationId: String(conversation._id),
         senderId: socket.userId,
         message: saved.message,
-        createdAt: saved.createdAt
+        createdAt: saved.createdAt,
+        edited: false,
+        deleted: false,
+        replyTo: replySummary,
+        reactions: []
       };
 
       io.to(`conversation:${conversationId}`).emit("new-message", payload);
@@ -121,6 +205,15 @@ io.on("connection", socket => {
   });
 
   socket.on("disconnect", () => {
+    const userId = String(socket.userId);
+    const sockets = onlineUsers.get(userId);
+
+    if (sockets) {
+      sockets.delete(socket.id);
+      if (sockets.size === 0) onlineUsers.delete(userId);
+    }
+
+    broadcastOnlineUsers();
     console.log("User disconnected:", socket.userId);
   });
 });

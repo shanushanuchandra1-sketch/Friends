@@ -14,6 +14,10 @@ let token = null;
 let socket = null;
 let currentConversation = null;
 let currentFriend = null;
+let replyTarget = null;
+let onlineUsers = new Set();
+let currentGroup = null;
+let typingTimeout = null;
 let searchTimer = null;
 
 async function api(url, options = {}) {
@@ -84,6 +88,66 @@ authForm.addEventListener("submit", async event => {
   }
 });
 
+
+function ensurePresenceElements() {
+  const status = $("chatStatus");
+  if (!status) return;
+
+  if (!$("presenceStatus")) {
+    const presence = document.createElement("small");
+    presence.id = "presenceStatus";
+    presence.className = "presence-status";
+    status.parentNode.insertBefore(presence, status.nextSibling);
+  }
+
+  if (!$("typingStatus")) {
+    const typing = document.createElement("small");
+    typing.id = "typingStatus";
+    typing.className = "typing-status";
+    typing.textContent = "";
+    const presence = $("presenceStatus");
+    presence.parentNode.insertBefore(typing, presence.nextSibling);
+  }
+}
+
+function renderPresence() {
+  ensurePresenceElements();
+
+  const presence = $("presenceStatus");
+  if (!presence) return;
+
+  if (currentFriend) {
+    presence.textContent = onlineUsers.has(String(currentFriend.id))
+      ? "● Online"
+      : "○ Offline";
+    presence.classList.toggle("is-online", onlineUsers.has(String(currentFriend.id)));
+  } else if (currentGroup) {
+    const count = (currentGroup.members || []).filter(member =>
+      onlineUsers.has(String(member.id))
+    ).length;
+    presence.textContent = `● ${count} member${count === 1 ? "" : "s"} online`;
+    presence.classList.toggle("is-online", count > 0);
+  } else {
+    presence.textContent = "";
+    presence.classList.remove("is-online");
+  }
+}
+
+function sendTypingState(isTyping) {
+  if (!currentConversation || !socket?.connected) return;
+
+  socket.emit("typing", {
+    conversationId: currentConversation,
+    isTyping: Boolean(isTyping)
+  });
+}
+
+function stopTyping() {
+  clearTimeout(typingTimeout);
+  sendTypingState(false);
+  if ($("typingStatus")) $("typingStatus").textContent = "";
+}
+
 async function showDashboard(user) {
   authScreen.classList.add("hidden");
   appScreen.classList.remove("hidden");
@@ -98,30 +162,452 @@ async function showDashboard(user) {
     console.error("Socket authentication:", error.message);
   });
 
+  socket.on("online-users", ids => {
+    onlineUsers = new Set((ids || []).map(String));
+    renderPresence();
+  });
+
+  socket.on("typing-status", data => {
+    if (data.conversationId !== currentConversation) return;
+    if (data.senderId === String(window.friendsUserId)) return;
+
+    const typing = $("typingStatus");
+    if (typing) {
+      typing.textContent = data.isTyping
+        ? (currentGroup ? "Someone is typing…" : "Typing…")
+        : "";
+    }
+  });
+
   socket.on("new-message", data => {
     if (data.conversationId === currentConversation) {
       renderMessage(data, user.id);
     }
   });
 
+  socket.on("message-updated", data => {
+    if (data.conversationId === currentConversation) {
+      reloadCurrentMessages().catch(error => console.error(error));
+    }
+  });
+
   await Promise.all([loadFriends(), loadRequests()]);
+}
+
+
+// ================= MEDIA + VOICE MESSAGING =================
+
+let selectedMediaFiles = [];
+let activeRecorder = null;
+let activeRecordStream = null;
+let recordedChunks = [];
+
+function formatFileSize(bytes) {
+  if (!bytes) return "0 KB";
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function renderMediaSelection() {
+  const preview = $("mediaPreview");
+  if (!preview) return;
+
+  preview.innerHTML = "";
+
+  selectedMediaFiles.forEach((file, index) => {
+    const card = document.createElement("div");
+    card.className = "selected-media";
+
+    if (file.type.startsWith("image/")) {
+      const img = document.createElement("img");
+      img.src = URL.createObjectURL(file);
+      img.alt = file.name;
+      card.appendChild(img);
+    } else {
+      const icon = document.createElement("span");
+      icon.className = "selected-file-icon";
+      icon.textContent = file.type.startsWith("video/") ? "🎬"
+        : file.type.startsWith("audio/") ? "🎵" : "📄";
+      card.appendChild(icon);
+    }
+
+    const details = document.createElement("small");
+    details.textContent = `${file.name} • ${formatFileSize(file.size)}`;
+    card.appendChild(details);
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "×";
+    remove.title = "Remove file";
+    remove.onclick = () => {
+      selectedMediaFiles.splice(index, 1);
+      renderMediaSelection();
+    };
+    card.appendChild(remove);
+
+    preview.appendChild(card);
+  });
+}
+
+function addSelectedFiles(files) {
+  const incoming = Array.from(files || []);
+  if (selectedMediaFiles.length + incoming.length > 8) {
+    alert("You can send up to 8 files at once.");
+    return;
+  }
+
+  const tooLarge = incoming.find(file => file.size > 25 * 1024 * 1024);
+  if (tooLarge) {
+    alert(`${tooLarge.name} is larger than 25 MB.`);
+    return;
+  }
+
+  selectedMediaFiles.push(...incoming);
+  renderMediaSelection();
+}
+
+$("attachBtn")?.addEventListener("click", () => {
+  if (!currentConversation) return alert("Open a chat first.");
+  $("mediaInput").click();
+});
+
+$("mediaInput")?.addEventListener("change", event => {
+  addSelectedFiles(event.target.files);
+  event.target.value = "";
+});
+
+async function uploadSelectedMedia(caption) {
+  if (!currentConversation || !selectedMediaFiles.length) return;
+
+  const formData = new FormData();
+  formData.append("conversationId", currentConversation);
+  formData.append("message", caption || "");
+
+  if (replyTarget?.id) formData.append("replyTo", replyTarget.id);
+
+  selectedMediaFiles.forEach(file => formData.append("files", file));
+
+  const sendButton = $("sendForm").querySelector('button[type="submit"]');
+  sendButton.disabled = true;
+  sendButton.textContent = "…";
+
+  try {
+    const response = await fetch("/api/social/media", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData
+    });
+
+    const data = await response.json();
+    if (!response.ok || !data.success) {
+      throw new Error(data.message || "Media upload failed");
+    }
+
+    selectedMediaFiles = [];
+    renderMediaSelection();
+    $("messageInput").value = "";
+    clearReplyTarget();
+    stopTyping();
+  } catch (error) {
+    alert(error.message);
+  } finally {
+    sendButton.disabled = false;
+    sendButton.textContent = "➤";
+  }
+}
+
+// Voice recording: recorded audio is sent as a normal audio attachment.
+$("recordBtn")?.addEventListener("click", async () => {
+  const button = $("recordBtn");
+
+  if (activeRecorder && activeRecorder.state === "recording") {
+    activeRecorder.stop();
+    button.textContent = "🎙";
+    button.classList.remove("recording");
+    return;
+  }
+
+  if (!currentConversation) {
+    alert("Open a chat before recording.");
+    return;
+  }
+
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    alert("Voice recording is not supported by this browser.");
+    return;
+  }
+
+  try {
+    activeRecordStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    recordedChunks = [];
+
+    const preferredType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+      ? "audio/webm;codecs=opus"
+      : (MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : "");
+
+    activeRecorder = new MediaRecorder(
+      activeRecordStream,
+      preferredType ? { mimeType: preferredType } : {}
+    );
+
+    activeRecorder.ondataavailable = event => {
+      if (event.data && event.data.size) recordedChunks.push(event.data);
+    };
+
+    activeRecorder.onstop = () => {
+      const type = activeRecorder.mimeType || "audio/webm";
+      const extension = type.includes("mp4") ? "m4a" : "webm";
+      const blob = new Blob(recordedChunks, { type });
+      const voiceFile = new File(
+        [blob],
+        `voice-message-${Date.now()}.${extension}`,
+        { type }
+      );
+
+      addSelectedFiles([voiceFile]);
+
+      if (activeRecordStream) {
+        activeRecordStream.getTracks().forEach(track => track.stop());
+      }
+
+      activeRecordStream = null;
+      activeRecorder = null;
+      recordedChunks = [];
+    };
+
+    activeRecorder.start();
+    button.textContent = "⏹";
+    button.classList.add("recording");
+  } catch (error) {
+    alert("Microphone access failed: " + error.message);
+    if (activeRecordStream) {
+      activeRecordStream.getTracks().forEach(track => track.stop());
+    }
+    activeRecordStream = null;
+  }
+});
+
+// Release microphone if the user logs out.
+function stopVoiceRecording() {
+  if (activeRecorder?.state === "recording") activeRecorder.stop();
+  if (activeRecordStream) {
+    activeRecordStream.getTracks().forEach(track => track.stop());
+  }
+  activeRecorder = null;
+  activeRecordStream = null;
+  recordedChunks = [];
+  const button = $("recordBtn");
+  if (button) {
+    button.textContent = "🎙";
+    button.classList.remove("recording");
+  }
 }
 
 function renderMessage(message, myId) {
   const welcome = document.querySelector(".welcome");
   if (welcome) welcome.remove();
 
+  const item = document.createElement("div");
+  item.className = "message-item";
+  item.dataset.messageId = message.id || "";
+
   const bubble = document.createElement("div");
   bubble.className = "bubble" + (message.senderId === myId ? " mine" : "");
-  bubble.textContent = message.message;
+
+  if (message.senderName && message.senderId !== myId && !currentFriend) {
+    const sender = document.createElement("strong");
+    sender.className = "message-sender";
+    sender.textContent = message.senderName;
+    bubble.appendChild(sender);
+  }
+
+  if (message.replyTo) {
+    const quote = document.createElement("div");
+    quote.className = "reply-quote";
+    quote.textContent = `${message.replyTo.senderName || "Reply"}: ${message.replyTo.message || ""}`;
+    bubble.appendChild(quote);
+  }
+
+  if (message.message) {
+    const body = document.createElement("div");
+    body.className = "message-body";
+    body.textContent = message.message;
+    bubble.appendChild(body);
+  }
+
+  (message.attachments || []).forEach(file => {
+    const media = document.createElement("div");
+    media.className = "message-attachment";
+
+    const url = file.url || `/api/social/media/${encodeURIComponent(file.fileId)}`;
+    const mime = String(file.mimeType || "");
+    const name = String(file.name || "Download file");
+
+    if (mime.startsWith("image/")) {
+      const img = document.createElement("img");
+      img.src = url;
+      img.alt = name;
+      img.loading = "lazy";
+      img.className = "message-image";
+      img.onclick = () => window.open(url, "_blank", "noopener");
+      media.appendChild(img);
+    } else if (mime.startsWith("video/")) {
+      const video = document.createElement("video");
+      video.src = url;
+      video.controls = true;
+      video.preload = "metadata";
+      video.className = "message-video";
+      media.appendChild(video);
+    } else if (mime.startsWith("audio/")) {
+      const audio = document.createElement("audio");
+      audio.src = url;
+      audio.controls = true;
+      audio.preload = "metadata";
+      audio.className = "message-audio";
+      media.appendChild(audio);
+    }
+
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = name;
+    link.className = "attachment-download";
+    link.textContent = `⬇ ${name} (${formatFileSize(file.size || 0)})`;
+    media.appendChild(link);
+    bubble.appendChild(media);
+  });
 
   const time = document.createElement("small");
   time.textContent = new Date(message.createdAt).toLocaleTimeString([], {
     hour: "2-digit", minute: "2-digit"
-  });
+  }) + (message.edited ? " • edited" : "");
   bubble.appendChild(time);
-  $("messages").appendChild(bubble);
+
+  item.appendChild(bubble);
+
+  const toolbar = document.createElement("div");
+  toolbar.className = "message-toolbar";
+
+  const addAction = (label, action) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "message-action";
+    button.textContent = label;
+    button.onclick = action;
+    toolbar.appendChild(button);
+  };
+
+  if (message.id) {
+    addAction("↩ Reply", () => {
+      setReplyTarget(message);
+    });
+
+    if (!message.deleted && message.senderId === myId) {
+      addAction("✎ Edit", async () => {
+        const updated = prompt("Edit your message:", message.message);
+        if (updated === null || !updated.trim()) return;
+        try {
+          await api(`/api/social/messages/${message.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ message: updated.trim() })
+          });
+          await reloadCurrentMessages();
+        } catch (error) {
+          alert(error.message);
+        }
+      });
+
+      addAction("Delete", async () => {
+        if (!confirm("Delete this message?")) return;
+        try {
+          await api(`/api/social/messages/${message.id}`, {
+            method: "DELETE"
+          });
+          await reloadCurrentMessages();
+        } catch (error) {
+          alert(error.message);
+        }
+      });
+    }
+
+    if (!message.deleted) {
+      ["❤️", "😂", "👍", "😮"].forEach(emoji => {
+        addAction(emoji, async () => {
+          try {
+            await api(`/api/social/messages/${message.id}/reactions`, {
+              method: "POST",
+              body: JSON.stringify({ emoji })
+            });
+            await reloadCurrentMessages();
+          } catch (error) {
+            alert(error.message);
+          }
+        });
+      });
+    }
+  }
+
+  item.appendChild(toolbar);
+
+  if (message.reactions?.length) {
+    const reactions = document.createElement("div");
+    reactions.className = "message-reactions";
+    const counts = {};
+    message.reactions.forEach(r => {
+      counts[r.emoji] = (counts[r.emoji] || 0) + 1;
+    });
+    reactions.textContent = Object.entries(counts)
+      .map(([emoji, count]) => `${emoji} ${count}`)
+      .join("  ");
+    item.appendChild(reactions);
+  }
+
+  $("messages").appendChild(item);
   $("messages").scrollTop = $("messages").scrollHeight;
+}
+
+function setReplyTarget(message) {
+  replyTarget = {
+    id: message.id,
+    senderName: message.senderName || (message.senderId === window.friendsUserId ? "You" : "Message"),
+    message: message.message
+  };
+
+  let bar = $("replyPreview");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "replyPreview";
+    bar.className = "reply-preview";
+    $("sendForm").parentNode.insertBefore(bar, $("sendForm"));
+  }
+
+  bar.textContent = `Replying to ${replyTarget.senderName}: ${replyTarget.message}`;
+
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.textContent = "✕";
+  cancel.className = "reply-cancel";
+  cancel.onclick = clearReplyTarget;
+  bar.appendChild(cancel);
+}
+
+function clearReplyTarget() {
+  replyTarget = null;
+  $("replyPreview")?.remove();
+}
+
+async function reloadCurrentMessages() {
+  if (!currentConversation) return;
+
+  const history = await api(
+    `/api/social/conversations/${currentConversation}/messages`
+  );
+
+  $("messages").innerHTML = "";
+  if (!history.messages.length) return;
+
+  history.messages.forEach(message => {
+    renderMessage(message, window.friendsUserId);
+  });
 }
 
 function addEmpty(element, text) {
@@ -254,6 +740,8 @@ async function searchUsers(q) {
 
 async function openChat(friend) {
   try {
+    stopTyping();
+    currentGroup = null;
     const data = await api(`/api/social/conversations/${friend.id}`, {
       method: "POST"
     });
@@ -262,6 +750,9 @@ async function openChat(friend) {
     currentFriend = friend;
     $("chatName").textContent = friend.name;
     $("chatStatus").textContent = friend.email;
+    ensurePresenceElements();
+    renderPresence();
+    $("typingStatus").textContent = "";
     $("messages").innerHTML = "";
     $("sendForm").classList.remove("hidden");
 
@@ -276,15 +767,7 @@ async function openChat(friend) {
       $("messages").appendChild(welcome);
     } else {
       history.messages.forEach(message => {
-        renderMessage(message, $("userEmail").textContent === message.senderEmail
-          ? message.senderId : $("userAvatar").dataset.id);
-      });
-      // Correct own-message styling using the logged-in user ID.
-      history.messages.forEach((message, index) => {
-        const bubble = $("messages").children[index];
-        if (bubble) {
-          bubble.classList.toggle("mine", message.senderId === window.friendsUserId);
-        }
+        renderMessage(message, window.friendsUserId);
       });
     }
 
@@ -296,30 +779,64 @@ async function openChat(friend) {
   }
 }
 
-$("sendForm").addEventListener("submit", event => {
+$("messageInput").addEventListener("input", () => {
+  if (!currentConversation) return;
+
+  sendTypingState(true);
+  clearTimeout(typingTimeout);
+  typingTimeout = setTimeout(() => {
+    sendTypingState(false);
+  }, 1000);
+});
+
+$("sendForm").addEventListener("submit", async event => {
   event.preventDefault();
+
   const input = $("messageInput");
   const message = input.value.trim();
 
-  if (!message || !currentConversation || !socket?.connected) return;
+  if (!currentConversation) return;
+  if (!message && !selectedMediaFiles.length) return;
 
-  socket.emit("send-message", {
+  if (selectedMediaFiles.length) {
+    await uploadSelectedMedia(message);
+    return;
+  }
+
+  if (!socket?.connected) {
+    alert("Chat connection is not ready. Please try again.");
+    return;
+  }
+
+  const payload = {
     conversationId: currentConversation,
-    message
-  }, result => {
+    message,
+    replyTo: replyTarget?.id || null
+  };
+
+  socket.emit("send-message", payload, result => {
     if (!result?.success) {
       alert(result?.message || "Message could not be sent");
     }
   });
 
   input.value = "";
+  stopTyping();
+  clearReplyTarget();
 });
 
 function logout() {
+  stopVoiceRecording();
+  selectedMediaFiles = [];
+  renderMediaSelection();
   if (socket) socket.disconnect();
   socket = null;
   token = null;
   currentConversation = null;
+  currentGroup = null;
+  currentFriend = null;
+  clearReplyTarget();
+  stopTyping();
   appScreen.classList.add("hidden");
   authScreen.classList.remove("hidden");
   authForm.reset();
@@ -334,4 +851,193 @@ const originalShowDashboard = showDashboard;
 showDashboard = async function(user) {
   window.friendsUserId = user.id;
   await originalShowDashboard(user);
+};
+
+// ================= GROUP CHAT FRONTEND =================
+
+async function loadGroups() {
+  try {
+    const data = await api("/api/social/groups");
+    const list = $("groupsList");
+    list.innerHTML = "";
+
+    if (!data.groups.length) {
+      addEmpty(list, "No groups yet. Create your first group.");
+      return;
+    }
+
+    data.groups.forEach(group => {
+      const card = document.createElement("div");
+      card.className = "user-card group-card";
+
+      const info = document.createElement("div");
+      info.className = "user-info";
+
+      const name = document.createElement("strong");
+      name.textContent = "👥 " + group.name;
+
+      const count = document.createElement("small");
+      count.textContent = `${group.members.length} members`;
+
+      info.append(name, count);
+
+      const open = document.createElement("button");
+      open.className = "mini-btn secondary";
+      open.textContent = "OPEN";
+      open.onclick = () => openGroup(group);
+
+      card.append(info, open);
+      list.appendChild(card);
+    });
+  } catch (error) {
+    console.error("Groups:", error.message);
+  }
+}
+
+async function openGroup(group) {
+  try {
+    stopTyping();
+    currentConversation = group.id;
+    currentFriend = null;
+    currentGroup = group;
+
+    $("chatName").textContent = "👥 " + group.name;
+    $("chatStatus").textContent =
+      `${group.members.length} members${group.isAdmin ? " • Group Admin" : ""}`;
+    ensurePresenceElements();
+    renderPresence();
+    $("typingStatus").textContent = "";
+
+    $("messages").innerHTML = "";
+    $("sendForm").classList.remove("hidden");
+
+    const history = await api(
+      `/api/social/conversations/${currentConversation}/messages`
+    );
+
+    if (!history.messages.length) {
+      const welcome = document.createElement("div");
+      welcome.className = "welcome";
+      welcome.textContent = `Welcome to ${group.name}! 👥`;
+      $("messages").appendChild(welcome);
+    } else {
+      history.messages.forEach(message => {
+        renderMessage(message, window.friendsUserId);
+      });
+    }
+
+    socket.emit("join-conversation", currentConversation, result => {
+      if (!result?.success) alert(result?.message || "Could not join group");
+    });
+
+    const actions = document.createElement("div");
+    actions.className = "group-actions";
+
+    if (group.isAdmin) {
+      const add = document.createElement("button");
+      add.className = "mini-btn";
+      add.textContent = "ADD MEMBER";
+      add.onclick = async () => {
+        const email = prompt("Enter your friend's registered email:");
+        if (!email) return;
+        try {
+          await api(`/api/social/groups/${group.id}/members`, {
+            method: "POST",
+            body: JSON.stringify({ email })
+          });
+          alert("Member added successfully");
+          await loadGroups();
+        } catch (error) {
+          alert(error.message);
+        }
+      };
+
+      const remove = document.createElement("button");
+      remove.className = "mini-btn secondary";
+      remove.textContent = "REMOVE MEMBER";
+      remove.onclick = async () => {
+        const email = prompt("Enter the member's email to remove:");
+        if (!email) return;
+        const member = group.members.find(
+          item => item.email.toLowerCase() === email.trim().toLowerCase()
+        );
+        if (!member) return alert("Member not found in this group");
+        if (!confirm(`Remove ${member.name} from this group?`)) return;
+
+        try {
+          await api(`/api/social/groups/${group.id}/members/${member.id}`, {
+            method: "DELETE"
+          });
+          alert("Member removed");
+          await loadGroups();
+        } catch (error) {
+          alert(error.message);
+        }
+      };
+
+      actions.append(add, remove);
+    }
+
+    if (group.createdBy?.id !== window.friendsUserId) {
+      const leave = document.createElement("button");
+      leave.className = "mini-btn danger";
+      leave.textContent = "LEAVE GROUP";
+      leave.onclick = async () => {
+        if (!confirm(`Leave ${group.name}?`)) return;
+        try {
+          await api(`/api/social/groups/${group.id}/leave`, { method: "POST" });
+          currentConversation = null;
+          currentGroup = null;
+          currentFriend = null;
+          $("sendForm").classList.add("hidden");
+          $("chatName").textContent = "Welcome to FRIENDS";
+          $("chatStatus").textContent = "Connect • Chat • Share";
+          $("messages").innerHTML = "";
+          await loadGroups();
+        } catch (error) {
+          alert(error.message);
+        }
+      };
+      actions.append(leave);
+    }
+
+    $("chatStatus").appendChild(actions);
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+$("createGroupBtn").addEventListener("click", async () => {
+  const name = prompt("Enter group name (2-50 characters):");
+  if (!name) return;
+
+  const emailsText = prompt(
+    "Enter your existing friends' email addresses separated by commas.\nYou can leave this empty to create a group with yourself."
+  );
+
+  if (emailsText === null) return;
+
+  const memberEmails = emailsText
+    .split(",")
+    .map(email => email.trim())
+    .filter(Boolean);
+
+  try {
+    const data = await api("/api/social/groups", {
+      method: "POST",
+      body: JSON.stringify({ name, memberEmails })
+    });
+
+    alert(data.message);
+    await loadGroups();
+  } catch (error) {
+    alert(error.message);
+  }
+});
+
+// Extend dashboard loading without changing existing private chat logic.
+const previousDashboardForGroups = showDashboard;
+showDashboard = async function(user) {
+  await previousDashboardForGroups(user);
+  await loadGroups();
 };

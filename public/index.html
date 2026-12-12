@@ -65,6 +65,12 @@
 
       <div class="section-title">My Friends</div>
       <div id="friendsList" class="user-list"></div>
+
+      <div class="section-title group-heading">
+        <span>My Groups</span>
+        <button id="createGroupBtn" class="mini-btn">+ CREATE</button>
+      </div>
+      <div id="groupsList" class="user-list"></div>
     </aside>
 
     <section class="chat">
@@ -80,8 +86,16 @@
         </div>
       </div>
       <form id="sendForm" class="composer hidden">
-        <input id="messageInput" placeholder="Type your message..." autocomplete="off" maxlength="4000">
-        <button type="submit">➤</button>
+        <div id="mediaPreview" class="media-preview"></div>
+        <div class="composer-tools">
+          <button id="attachBtn" type="button" class="tool-btn" title="Attach files">📎</button>
+          <input id="mediaInput" type="file" multiple
+            accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,video/quicktime,audio/mpeg,audio/mp4,audio/wav,audio/ogg,audio/webm,application/pdf,text/plain,.doc,.docx,.xlsx,.pptx"
+            hidden>
+          <button id="recordBtn" type="button" class="tool-btn" title="Record voice message">🎙</button>
+          <input id="messageInput" placeholder="Type your message..." autocomplete="off" maxlength="4000">
+          <button type="submit" title="Send message">➤</button>
+        </div>
       </form>
     </section>
   </main>

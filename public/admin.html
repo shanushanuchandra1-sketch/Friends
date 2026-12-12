@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101D35">
+<title>FRIENDS — Super Admin</title>
+<link rel="stylesheet" href="/css/admin.css">
+</head>
+<body>
+<div class="admin-wrap">
+  <header class="admin-top">
+    <div class="brand">💬 FRIENDS <span>SUPER ADMIN</span></div>
+    <button id="logout" class="secondary hidden">LOGOUT</button>
+  </header>
+
+  <section id="login" class="login-card">
+    <div class="symbol">🔐</div>
+    <h1>Admin Login</h1>
+    <p>Secure FRIENDS Control Center</p>
+    <form id="loginForm">
+      <input id="email" type="email" placeholder="Admin email" required>
+      <input id="password" type="password" placeholder="Password" required>
+      <button class="primary" id="loginBtn">SECURE LOGIN</button>
+      <div id="loginError" class="error"></div>
+    </form>
+  </section>
+
+  <main id="dashboard" class="hidden">
+    <div class="welcome">
+      <div><small>CONTROL CENTER</small><h1>Dashboard</h1><p id="adminEmail"></p></div>
+      <button id="refresh" class="secondary">↻ REFRESH</button>
+    </div>
+
+    <section class="stats" id="stats">
+      <article><small>Total Users</small><strong id="totalUsers">—</strong></article>
+      <article><small>Active Users</small><strong id="activeUsers">—</strong></article>
+      <article><small>Messages</small><strong id="totalMessages">—</strong></article>
+      <article><small>Private Chats</small><strong id="totalConversations">—</strong></article>
+      <article><small>Suspended</small><strong id="suspendedUsers">—</strong></article>
+      <article><small>Banned</small><strong id="bannedUsers">—</strong></article>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div><h2>User Management</h2><p>Search and manage FRIENDS accounts</p></div>
+        <input id="search" placeholder="Search name or email...">
+      </div>
+      <div id="userList"><p class="muted">Loading users...</p></div>
+      <div class="pagination">
+        <button id="previous" class="secondary">PREVIOUS</button>
+        <span id="pageInfo">Page 1</span>
+        <button id="next" class="secondary">NEXT</button>
+      </div>
+    </section>
+    <p class="foot">FRIENDS • Always Together ❤️</p>
+  </main>
+</div>
+<script src="/js/admin.js"></script>
+</body>
+</html>

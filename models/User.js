@@ -16,6 +16,7 @@ const userSchema = new mongoose.Schema({
     trim: true,
     index: true
   },
+  status: { type: String, enum: ["active", "suspended", "banned"], default: "active" },
   passwordHash: {
     type: String,
     required: true,
