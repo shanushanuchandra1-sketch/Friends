@@ -1,0 +1,100 @@
+const authScreen = document.getElementById("authScreen");
+const appScreen = document.getElementById("appScreen");
+const authForm = document.getElementById("authForm");
+const authMessage = document.getElementById("authMessage");
+const nameField = document.getElementById("nameField");
+const nameInput = document.getElementById("name");
+const emailInput = document.getElementById("email");
+const passwordInput = document.getElementById("password");
+const authSubmit = document.getElementById("authSubmit");
+
+let mode = "login";
+let socket = null;
+let token = null;
+
+function showMessage(message, success = false) {
+  authMessage.textContent = message;
+  authMessage.className = "auth-message" + (success ? " success" : "");
+}
+
+function setMode(nextMode) {
+  mode = nextMode;
+  const registering = mode === "register";
+  nameField.classList.toggle("hidden", !registering);
+  nameInput.required = registering;
+  authSubmit.textContent = registering ? "CREATE ACCOUNT" : "LOGIN";
+  document.getElementById("loginTab").classList.toggle("active", !registering);
+  document.getElementById("registerTab").classList.toggle("active", registering);
+  passwordInput.autocomplete = registering ? "new-password" : "current-password";
+  showMessage("");
+}
+
+document.getElementById("loginTab").addEventListener("click", () => setMode("login"));
+document.getElementById("registerTab").addEventListener("click", () => setMode("register"));
+
+document.getElementById("togglePassword").addEventListener("click", event => {
+  const visible = passwordInput.type === "text";
+  passwordInput.type = visible ? "password" : "text";
+  event.target.textContent = visible ? "SHOW" : "HIDE";
+});
+
+function showDashboard(user) {
+  authScreen.classList.add("hidden");
+  appScreen.classList.remove("hidden");
+  document.getElementById("userName").textContent = user.name;
+  document.getElementById("userEmail").textContent = user.email;
+  document.getElementById("userAvatar").textContent = user.name.charAt(0).toUpperCase();
+  if (socket) socket.disconnect();
+  socket = io({ auth: { token } });
+}
+
+function logout() {
+  if (socket) socket.disconnect();
+  socket = null;
+  token = null;
+  authScreen.classList.remove("hidden");
+  appScreen.classList.add("hidden");
+  authForm.reset();
+  setMode("login");
+  showMessage("You have logged out.", true);
+}
+
+authForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  showMessage("");
+  authSubmit.disabled = true;
+  authSubmit.textContent = "PLEASE WAIT...";
+
+  const payload = {
+    email: emailInput.value.trim(),
+    password: passwordInput.value
+  };
+
+  if (mode === "register") payload.name = nameInput.value.trim();
+
+  try {
+    const response = await fetch("/api/auth/" + mode, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+
+    const data = await response.json();
+
+    if (!response.ok || !data.success) {
+      throw new Error(data.message || "Authentication failed");
+    }
+
+    token = data.token;
+    showDashboard(data.user);
+  } catch (error) {
+    showMessage(error.message);
+  } finally {
+    authSubmit.disabled = false;
+    authSubmit.textContent = mode === "register" ? "CREATE ACCOUNT" : "LOGIN";
+  }
+});
+
+document.getElementById("logoutBtn").addEventListener("click", logout);
+
+setMode("login");

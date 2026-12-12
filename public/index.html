@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101D35">
+<title>FRIENDS - Connect Chat Share</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="authScreen" class="auth-screen">
+  <div class="auth-card">
+    <div class="brand-icon">💬</div>
+    <div class="brand">FRIENDS</div>
+    <p class="tagline">Connect • Chat • Share</p>
+    <div class="auth-tabs">
+      <button id="loginTab" class="active">LOGIN</button>
+      <button id="registerTab">CREATE ACCOUNT</button>
+    </div>
+    <form id="authForm">
+      <div id="nameField" class="field hidden">
+        <label>Full Name</label>
+        <input id="name" type="text" maxlength="40">
+      </div>
+      <div class="field">
+        <label>Email Address</label>
+        <input id="email" type="email" required autocomplete="email">
+      </div>
+      <div class="field">
+        <label>Password</label>
+        <div class="password-wrap">
+          <input id="password" type="password" required minlength="8">
+          <button type="button" id="togglePassword">SHOW</button>
+        </div>
+      </div>
+      <button id="authSubmit" class="primary-btn" type="submit">LOGIN</button>
+      <p id="authMessage" class="auth-message"></p>
+    </form>
+    <p class="footer-text">Always Together ❤️</p>
+  </div>
+</div>
+
+<div id="appScreen" class="app hidden">
+  <header class="top">
+    <div class="logo">💬 FRIENDS</div>
+    <div class="top-right">
+      <span class="status">● CONNECTED</span>
+      <button id="logoutBtn" class="logout-btn">LOGOUT</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <div class="profile">
+        <div class="avatar" id="userAvatar">F</div>
+        <div><strong id="userName">FRIENDS</strong><small id="userEmail"></small></div>
+      </div>
+
+      <h2>Find Friends</h2>
+      <input id="search" placeholder="Search name or email...">
+      <div id="searchResults" class="user-list"></div>
+
+      <div class="section-title">Friend Requests <span id="requestCount"></span></div>
+      <div id="requestsList" class="user-list"></div>
+
+      <div class="section-title">My Friends</div>
+      <div id="friendsList" class="user-list"></div>
+    </aside>
+
+    <section class="chat">
+      <div class="chathead">
+        <div><h3 id="chatName">Welcome to FRIENDS</h3><small id="chatStatus">Connect • Chat • Share</small></div>
+        <span>⋮</span>
+      </div>
+      <div id="messages" class="messages">
+        <div class="welcome">
+          <div class="bigicon">💬</div>
+          <h2>Always Together ❤️</h2>
+          <p>Search for people, send friend requests and start chatting.</p>
+        </div>
+      </div>
+      <form id="sendForm" class="composer hidden">
+        <input id="messageInput" placeholder="Type your message..." autocomplete="off" maxlength="4000">
+        <button type="submit">➤</button>
+      </form>
+    </section>
+  </main>
+</div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/app.js"></script>
+</body>
+</html>
