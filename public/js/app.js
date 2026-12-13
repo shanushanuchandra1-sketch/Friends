@@ -644,6 +644,13 @@ function userCard(user, buttonText, action, secondary = false) {
     photo.style.cssText = "width:100%;height:100%;object-fit:cover;border-radius:50%;";
     avatar.textContent = "";
     avatar.appendChild(photo);
+
+    avatar.style.cursor = "zoom-in";
+    avatar.title = "View profile photo";
+    avatar.onclick = (event) => {
+      event.stopPropagation();
+      openProfilePhoto(user.avatarUrl, user.name);
+    };
   }
 
   const info = document.createElement("div");
@@ -1060,6 +1067,42 @@ showDashboard = async function(user) {
 };
 
 
+
+
+// ================= PROFILE PHOTO VIEWER =================
+function openProfilePhoto(src, name) {
+  if (!src) return;
+
+  let viewer = document.getElementById("profilePhotoViewer");
+
+  if (!viewer) {
+    viewer = document.createElement("div");
+    viewer.id = "profilePhotoViewer";
+    viewer.innerHTML = `
+      <button type="button" class="photo-viewer-close" aria-label="Close">×</button>
+      <img alt="Profile photo">
+      <div class="photo-viewer-name"></div>
+    `;
+    viewer.style.cssText = "position:fixed;inset:0;z-index:20000;background:#050b18ed;backdrop-filter:blur(12px);display:none;align-items:center;justify-content:center;flex-direction:column;padding:24px;";
+    const image = viewer.querySelector("img");
+    image.style.cssText = "width:min(85vw,520px);height:min(75vh,520px);object-fit:contain;border-radius:18px;box-shadow:0 20px 70px #0009;";
+    viewer.querySelector(".photo-viewer-close").style.cssText = "position:absolute;top:20px;right:22px;width:42px;height:42px;border:1px solid #526487;border-radius:50%;background:#172744;color:white;font-size:28px;cursor:pointer;";
+    viewer.querySelector(".photo-viewer-name").style.cssText = "margin-top:16px;color:white;font-weight:600;";
+    viewer.querySelector(".photo-viewer-close").onclick = () => viewer.style.display = "none";
+    viewer.addEventListener("click", e => {
+      if (e.target === viewer) viewer.style.display = "none";
+    });
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape") viewer.style.display = "none";
+    });
+    document.body.appendChild(viewer);
+  }
+
+  viewer.querySelector("img").src = src;
+  viewer.querySelector("img").alt = name + " profile photo";
+  viewer.querySelector(".photo-viewer-name").textContent = name;
+  viewer.style.display = "flex";
+}
 
 // ================= FRIENDS PROFILE SYSTEM =================
 (() => {
