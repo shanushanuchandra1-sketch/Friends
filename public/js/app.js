@@ -218,27 +218,29 @@ function renderMediaSelection() {
     const card = document.createElement("div");
     card.className = "selected-media";
 
+    const url = URL.createObjectURL(file);
+
     if (file.type.startsWith("image/")) {
       const img = document.createElement("img");
-      img.src = URL.createObjectURL(file);
-      img.alt = file.name;
+      img.src = url;
+      img.alt = "Photo preview";
+      img.className = "message-image";
       card.appendChild(img);
-    } else {
-      const icon = document.createElement("span");
-      icon.className = "selected-file-icon";
-      icon.textContent = file.type.startsWith("video/") ? "🎬"
-        : file.type.startsWith("audio/") ? "🎵" : "📄";
-      card.appendChild(icon);
+    } else if (file.type.startsWith("video/")) {
+      const video = document.createElement("video");
+      video.src = url;
+      video.controls = true;
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = "metadata";
+      video.className = "message-video";
+      card.appendChild(video);
     }
-
-    const details = document.createElement("small");
-    details.textContent = `${file.name} • ${formatFileSize(file.size)}`;
-    card.appendChild(details);
 
     const remove = document.createElement("button");
     remove.type = "button";
     remove.textContent = "×";
-    remove.title = "Remove file";
+    remove.title = "Remove media";
     remove.onclick = () => {
       selectedMediaFiles.splice(index, 1);
       renderMediaSelection();
@@ -250,7 +252,15 @@ function renderMediaSelection() {
 }
 
 function addSelectedFiles(files) {
-  const incoming = Array.from(files || []);
+  const incoming = Array.from(files || []).filter(file =>
+    file.type.startsWith("image/") || file.type.startsWith("video/")
+  );
+
+  if (!incoming.length) {
+    alert("Please select photos or videos only.");
+    return;
+  }
+
   if (selectedMediaFiles.length + incoming.length > 8) {
     alert("You can send up to 8 files at once.");
     return;
@@ -443,43 +453,32 @@ function renderMessage(message, myId) {
   }
 
   (message.attachments || []).forEach(file => {
-    const media = document.createElement("div");
-    media.className = "message-attachment";
-
     const url = file.url || `/api/social/media/${encodeURIComponent(file.fileId)}`;
     const mime = String(file.mimeType || "");
-    const name = String(file.name || "Download file");
+
+    if (!mime.startsWith("image/") && !mime.startsWith("video/")) return;
+
+    const media = document.createElement("div");
+    media.className = "message-attachment";
 
     if (mime.startsWith("image/")) {
       const img = document.createElement("img");
       img.src = url;
-      img.alt = name;
+      img.alt = "Photo";
       img.loading = "lazy";
       img.className = "message-image";
       img.onclick = () => window.open(url, "_blank", "noopener");
       media.appendChild(img);
-    } else if (mime.startsWith("video/")) {
+    } else {
       const video = document.createElement("video");
       video.src = url;
       video.controls = true;
+      video.playsInline = true;
       video.preload = "metadata";
       video.className = "message-video";
       media.appendChild(video);
-    } else if (mime.startsWith("audio/")) {
-      const audio = document.createElement("audio");
-      audio.src = url;
-      audio.controls = true;
-      audio.preload = "metadata";
-      audio.className = "message-audio";
-      media.appendChild(audio);
     }
 
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = name;
-    link.className = "attachment-download";
-    link.textContent = `⬇ ${name} (${formatFileSize(file.size || 0)})`;
-    media.appendChild(link);
     bubble.appendChild(media);
   });
 
