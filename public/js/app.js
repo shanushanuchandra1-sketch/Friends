@@ -413,6 +413,30 @@ function stopVoiceRecording() {
   }
 }
 
+async function loadProtectedMedia(element, url) {
+  try {
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+
+    if (!response.ok) {
+      throw new Error(`Media request failed: ${response.status}`);
+    }
+
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+
+    element.src = objectUrl;
+
+    if (element.tagName === "IMG") {
+      element.onclick = () => window.open(objectUrl, "_blank", "noopener");
+    }
+  } catch (error) {
+    console.error("Media loading failed:", error);
+    element.alt = "Photo unavailable";
+  }
+}
+
 function renderMessage(message, myId) {
   const welcome = document.querySelector(".welcome");
   if (welcome) welcome.remove();
@@ -463,20 +487,19 @@ function renderMessage(message, myId) {
 
     if (mime.startsWith("image/")) {
       const img = document.createElement("img");
-      img.src = url;
       img.alt = "Photo";
       img.loading = "lazy";
       img.className = "message-image";
-      img.onclick = () => window.open(url, "_blank", "noopener");
       media.appendChild(img);
+      loadProtectedMedia(img, url);
     } else {
       const video = document.createElement("video");
-      video.src = url;
       video.controls = true;
       video.playsInline = true;
       video.preload = "metadata";
       video.className = "message-video";
       media.appendChild(video);
+      loadProtectedMedia(video, url);
     }
 
     bubble.appendChild(media);
