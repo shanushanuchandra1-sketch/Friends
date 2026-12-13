@@ -42,7 +42,12 @@ function safeUser(user) {
   return {
     id: id(user._id),
     name: user.name,
-    email: user.email
+    email: user.email,
+    about: user.about || "",
+    avatarUrl: user.avatarData
+      ? `data:${user.avatarMimeType || "image/jpeg"};base64,${user.avatarData}`
+      : "",
+    profileVisibility: user.profileVisibility || "public"
   };
 }
 
@@ -61,7 +66,7 @@ router.get("/users/search", async (req, res) => {
         { name: { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" } },
         { email: { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" } }
       ]
-    }).select("name email").limit(15);
+    }).select("name email about avatarData avatarMimeType profileVisibility").limit(15);
 
     const result = [];
 
@@ -136,7 +141,7 @@ router.get("/requests", async (req, res) => {
     const requests = await FriendRequest.find({
       receiver: req.userId,
       status: "pending"
-    }).populate("sender", "name email").sort({ createdAt: -1 });
+    }).populate("sender", "name email about avatarData avatarMimeType profileVisibility").sort({ createdAt: -1 });
 
     res.json({
       success: true,
@@ -190,7 +195,7 @@ router.get("/friends", async (req, res) => {
       id(link.sender) === id(req.userId) ? link.receiver : link.sender
     );
 
-    const users = await User.find({ _id: { $in: ids } }).select("name email");
+    const users = await User.find({ _id: { $in: ids } }).select("name email about avatarData avatarMimeType profileVisibility");
 
     res.json({ success: true, friends: users.map(safeUser) });
   } catch {
@@ -265,7 +270,7 @@ router.get("/conversations/:conversationId/messages", async (req, res) => {
     })
       .sort({ createdAt: -1 })
       .limit(100)
-      .populate("sender", "name")
+      .populate("sender", "name about avatarData avatarMimeType profileVisibility")
       .populate({
         path: "replyTo",
         populate: { path: "sender", select: "name" }
@@ -277,6 +282,9 @@ router.get("/conversations/:conversationId/messages", async (req, res) => {
         id: id(m._id),
         senderId: m.sender ? id(m.sender._id) : "",
         senderName: m.sender?.name || "Unknown",
+        senderAvatarUrl: m.sender?.avatarData
+          ? `data:${m.sender.avatarMimeType || "image/jpeg"};base64,${m.sender.avatarData}`
+          : "",
         message: m.message,
         createdAt: m.createdAt,
         edited: !!m.editedAt,
@@ -317,8 +325,8 @@ router.get("/groups", async (req, res) => {
       type: "group",
       participants: req.userId
     })
-      .populate("participants", "name email")
-      .populate("createdBy", "name")
+      .populate("participants", "name email about avatarData avatarMimeType profileVisibility")
+      .populate("createdBy", "name email about avatarData avatarMimeType profileVisibility")
       .sort({ lastMessageAt: -1 });
 
     res.json({
@@ -366,7 +374,7 @@ router.post("/groups", async (req, res) => {
     )];
 
     const users = uniqueEmails.length
-      ? await User.find({ email: { $in: uniqueEmails } }).select("name email")
+      ? await User.find({ email: { $in: uniqueEmails } }).select("name email about avatarData avatarMimeType profileVisibility")
       : [];
 
     if (users.length !== uniqueEmails.length) {
@@ -436,7 +444,7 @@ router.post("/groups/:groupId/members", async (req, res) => {
       });
     }
 
-    const user = await User.findOne({ email }).select("name email");
+    const user = await User.findOne({ email }).select("name email about avatarData avatarMimeType profileVisibility");
 
     if (!user) {
       return res.status(404).json({ success: false, message: "User not found" });

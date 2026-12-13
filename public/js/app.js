@@ -417,6 +417,13 @@ function renderMessage(message, myId) {
   if (message.senderName && message.senderId !== myId && !currentFriend) {
     const sender = document.createElement("strong");
     sender.className = "message-sender";
+    if (message.senderAvatarUrl) {
+      const photo = document.createElement("img");
+      photo.src = message.senderAvatarUrl;
+      photo.alt = "";
+      photo.style.cssText = "width:22px;height:22px;object-fit:cover;border-radius:50%;vertical-align:middle;margin-right:6px;";
+      bubble.appendChild(photo);
+    }
     sender.textContent = message.senderName;
     bubble.appendChild(sender);
   }
@@ -628,6 +635,16 @@ function userCard(user, buttonText, action, secondary = false) {
   avatar.style.height = "34px";
   avatar.style.fontSize = "14px";
   avatar.textContent = user.name.charAt(0).toUpperCase();
+
+  if (user.avatarUrl) {
+    const photo = document.createElement("img");
+    photo.src = user.avatarUrl;
+    photo.alt = user.name + " profile photo";
+    photo.className = "profile-avatar-image";
+    photo.style.cssText = "width:100%;height:100%;object-fit:cover;border-radius:50%;";
+    avatar.textContent = "";
+    avatar.appendChild(photo);
+  }
 
   const info = document.createElement("div");
   info.className = "user-info";
@@ -1041,3 +1058,204 @@ showDashboard = async function(user) {
   await previousDashboardForGroups(user);
   await loadGroups();
 };
+
+
+
+// ================= FRIENDS PROFILE SYSTEM =================
+(() => {
+  const profileBox = document.querySelector(".profile");
+  if (!profileBox) return;
+
+  const editButton = document.createElement("button");
+  editButton.type = "button";
+  editButton.className = "mini-btn profile-edit-btn";
+  editButton.textContent = "EDIT PROFILE";
+  editButton.style.marginTop = "10px";
+  profileBox.appendChild(editButton);
+
+  const modal = document.createElement("div");
+  modal.id = "profileModal";
+  modal.className = "profile-modal hidden";
+  modal.innerHTML = `
+    <div class="profile-dialog">
+      <div class="profile-dialog-head">
+        <h2>My Profile</h2>
+        <button type="button" id="profileClose" class="profile-close">×</button>
+      </div>
+      <div class="profile-photo-area">
+        <div id="profilePhotoPreview" class="profile-photo-preview">F</div>
+        <label class="profile-upload-label">
+          Change Photo
+          <input id="profilePhotoInput" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+        </label>
+        <small>JPEG, PNG or WebP · Maximum 2 MB</small>
+      </div>
+      <form id="profileForm">
+        <label>Display Name</label>
+        <input id="profileName" maxlength="40" required>
+        <label>About</label>
+        <textarea id="profileAbout" maxlength="160" rows="3" placeholder="Tell your friends about yourself..."></textarea>
+        <label>Profile visibility preference</label>
+        <select id="profileVisibility">
+          <option value="public">Public</option>
+          <option value="friends">Friends</option>
+          <option value="private">Private</option>
+        </select>
+        <button class="primary-btn" type="submit">SAVE PROFILE</button>
+      </form>
+      <div class="profile-password-section">
+        <h3>Change Password</h3>
+        <form id="passwordForm">
+          <label>Current Password</label>
+          <input id="currentPassword" type="password" autocomplete="current-password" required>
+          <label>New Password</label>
+          <input id="newPassword" type="password" minlength="8" autocomplete="new-password" required>
+          <button class="primary-btn" type="submit">UPDATE PASSWORD</button>
+        </form>
+      </div>
+      <p id="profileMessage" class="profile-message" aria-live="polite"></p>
+    </div>`;
+  document.body.appendChild(modal);
+
+  let currentProfile = null;
+  let pendingPhoto = null;
+
+  function message(text, error = false) {
+    const el = document.getElementById("profileMessage");
+    el.textContent = text;
+    el.classList.toggle("error", error);
+  }
+
+  function applyProfile(user) {
+    currentProfile = user;
+    document.getElementById("userName").textContent = user.name || "FRIENDS";
+    const avatar = document.getElementById("userAvatar");
+    avatar.textContent = "";
+    avatar.innerHTML = "";
+    if (user.avatarUrl) {
+      const img = document.createElement("img");
+      img.src = user.avatarUrl;
+      img.alt = "Profile photo";
+      img.className = "profile-avatar-image";
+      avatar.appendChild(img);
+    } else {
+      avatar.textContent = (user.name || "F").charAt(0).toUpperCase();
+    }
+    document.getElementById("profilePhotoPreview").innerHTML = "";
+    if (user.avatarUrl) {
+      const img = document.createElement("img");
+      img.src = user.avatarUrl;
+      img.alt = "Profile photo";
+      document.getElementById("profilePhotoPreview").appendChild(img);
+    } else {
+      document.getElementById("profilePhotoPreview").textContent =
+        (user.name || "F").charAt(0).toUpperCase();
+    }
+  }
+
+  function openModal() {
+    if (!currentProfile) return;
+    document.getElementById("profileName").value = currentProfile.name || "";
+    document.getElementById("profileAbout").value = currentProfile.about || "";
+    document.getElementById("profileVisibility").value = currentProfile.profileVisibility || "public";
+    document.getElementById("passwordForm").reset();
+    document.getElementById("profilePhotoInput").value = "";
+    pendingPhoto = null;
+    message("");
+    applyProfile(currentProfile);
+    modal.classList.remove("hidden");
+  }
+
+  function closeModal() {
+    modal.classList.add("hidden");
+  }
+
+  editButton.addEventListener("click", openModal);
+  document.getElementById("profileClose").addEventListener("click", closeModal);
+  modal.addEventListener("click", event => {
+    if (event.target === modal) closeModal();
+  });
+
+  document.getElementById("profilePhotoInput").addEventListener("change", event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) {
+      message("Choose JPEG, PNG or WebP photo up to 2 MB.", true);
+      event.target.value = "";
+      return;
+    }
+    pendingPhoto = file;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const preview = document.getElementById("profilePhotoPreview");
+      preview.innerHTML = "";
+      const img = document.createElement("img");
+      img.src = reader.result;
+      img.alt = "New profile photo preview";
+      preview.appendChild(img);
+    };
+    reader.readAsDataURL(file);
+  });
+
+  document.getElementById("profileForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    try {
+      const result = await api("/api/auth/profile", {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: document.getElementById("profileName").value,
+          about: document.getElementById("profileAbout").value,
+          profileVisibility: document.getElementById("profileVisibility").value
+        })
+      });
+      applyProfile(result.user);
+
+      if (pendingPhoto) {
+        const form = new FormData();
+        form.append("photo", pendingPhoto);
+        const response = await fetch("/api/auth/profile/photo", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          body: form
+        });
+        const photoResult = await response.json();
+        if (!response.ok || !photoResult.success) throw new Error(photoResult.message || "Photo upload failed");
+        applyProfile(photoResult.user);
+        pendingPhoto = null;
+      }
+
+      message("Profile saved successfully!");
+    } catch (error) {
+      message(error.message || "Could not save profile", true);
+    }
+  });
+
+  document.getElementById("passwordForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    try {
+      const result = await api("/api/auth/password", {
+        method: "PATCH",
+        body: JSON.stringify({
+          currentPassword: document.getElementById("currentPassword").value,
+          newPassword: document.getElementById("newPassword").value
+        })
+      });
+      document.getElementById("passwordForm").reset();
+      message(result.message || "Password changed successfully");
+    } catch (error) {
+      message(error.message || "Could not change password", true);
+    }
+  });
+
+  const previousShowDashboardForProfile = showDashboard;
+  showDashboard = async function(user) {
+    await previousShowDashboardForProfile(user);
+    try {
+      const result = await api("/api/auth/me");
+      applyProfile(result.user);
+    } catch (error) {
+      console.error("Profile loading:", error.message);
+      applyProfile(user);
+    }
+  };
+})();

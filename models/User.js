@@ -17,6 +17,14 @@ const userSchema = new mongoose.Schema({
     index: true
   },
   status: { type: String, enum: ["active", "suspended", "banned"], default: "active" },
+  about: { type: String, maxlength: 160, default: "" },
+  avatarData: { type: String, default: "" },
+  avatarMimeType: { type: String, default: "" },
+  profileVisibility: {
+    type: String,
+    enum: ["public", "friends", "private"],
+    default: "public"
+  },
   passwordHash: {
     type: String,
     required: true,

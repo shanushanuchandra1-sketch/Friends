@@ -4,6 +4,15 @@ const jwt = require("jsonwebtoken");
 const { rateLimit } = require("express-rate-limit");
 const User = require("../models/User");
 const auth = require("../middleware/auth");
+const multer = require("multer");
+
+const profilePhotoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    cb(null, /^image\/(jpeg|png|webp)$/.test(file.mimetype));
+  }
+});
 
 const router = express.Router();
 
@@ -27,7 +36,12 @@ function safeUser(user) {
     id: user._id,
     name: user.name,
     email: user.email,
-    createdAt: user.createdAt
+    createdAt: user.createdAt,
+    about: user.about || "",
+    avatarUrl: user.avatarData
+      ? `data:${user.avatarMimeType};base64,${user.avatarData}`
+      : "",
+    profileVisibility: user.profileVisibility || "public"
   };
 }
 
@@ -157,5 +171,97 @@ router.get("/me", auth, async (req, res) => {
     });
   }
 });
+
+
+
+// ================= PROFILE SYSTEM ROUTES =================
+
+// Update display name, About and profile visibility preference.
+router.patch("/profile", auth, async (req, res) => {
+  try {
+    const name = String(req.body.name || "").trim();
+    const about = String(req.body.about || "").trim();
+    const visibility = String(req.body.profileVisibility || "public");
+
+    if (name.length < 2 || name.length > 40) {
+      return res.status(400).json({ success: false, message: "Name must be 2 to 40 characters" });
+    }
+    if (about.length > 160) {
+      return res.status(400).json({ success: false, message: "About must be 160 characters or less" });
+    }
+    if (!["public", "friends", "private"].includes(visibility)) {
+      return res.status(400).json({ success: false, message: "Invalid profile visibility" });
+    }
+
+    const user = await User.findById(req.userId);
+    if (!user) return res.status(404).json({ success: false, message: "User not found" });
+
+    user.name = name;
+    user.about = about;
+    user.profileVisibility = visibility;
+    await user.save();
+
+    res.json({ success: true, message: "Profile updated successfully", user: safeUser(user) });
+  } catch (error) {
+    console.error("Profile update:", error.message);
+    res.status(500).json({ success: false, message: "Could not update profile" });
+  }
+});
+
+// Upload a private profile image (JPEG, PNG or WebP; maximum 2 MB).
+router.post("/profile/photo", auth, (req, res, next) => {
+  profilePhotoUpload.single("photo")(req, res, error => {
+    if (error) {
+      return res.status(400).json({ success: false, message: "Photo must be JPEG, PNG or WebP and no larger than 2 MB" });
+    }
+    next();
+  });
+}, async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: "Choose a profile photo first" });
+    }
+
+    const user = await User.findById(req.userId);
+    if (!user) return res.status(404).json({ success: false, message: "User not found" });
+
+    user.avatarData = req.file.buffer.toString("base64");
+    user.avatarMimeType = req.file.mimetype;
+    await user.save();
+
+    res.json({ success: true, message: "Profile photo updated", user: safeUser(user) });
+  } catch (error) {
+    console.error("Profile photo:", error.message);
+    res.status(500).json({ success: false, message: "Could not update profile photo" });
+  }
+});
+
+// Change password after verifying the current password.
+router.patch("/password", auth, async (req, res) => {
+  try {
+    const currentPassword = String(req.body.currentPassword || "");
+    const newPassword = String(req.body.newPassword || "");
+
+    if (newPassword.length < 8 || Buffer.byteLength(newPassword, "utf8") > 72) {
+      return res.status(400).json({ success: false, message: "New password must be at least 8 characters and at most 72 bytes" });
+    }
+
+    const user = await User.findById(req.userId).select("+passwordHash");
+    if (!user) return res.status(404).json({ success: false, message: "User not found" });
+
+    if (!(await bcrypt.compare(currentPassword, user.passwordHash))) {
+      return res.status(400).json({ success: false, message: "Current password is incorrect" });
+    }
+
+    user.passwordHash = await bcrypt.hash(newPassword, 12);
+    await user.save();
+
+    res.json({ success: true, message: "Password changed successfully. Keep your new password safe." });
+  } catch (error) {
+    console.error("Password change:", error.message);
+    res.status(500).json({ success: false, message: "Could not change password" });
+  }
+});
+
 
 module.exports = router;
