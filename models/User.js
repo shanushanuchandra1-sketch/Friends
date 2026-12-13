@@ -25,6 +25,10 @@ const userSchema = new mongoose.Schema({
     enum: ["public", "friends", "private"],
     default: "public"
   },
+  passwordResetOtpHash: { type: String, default: "", select: false },
+  passwordResetOtpExpiresAt: { type: Date, default: null, select: false },
+  passwordResetOtpAttempts: { type: Number, default: 0, select: false },
+  passwordResetOtpLastSentAt: { type: Date, default: null, select: false },
   passwordHash: {
     type: String,
     required: true,

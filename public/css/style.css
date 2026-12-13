@@ -326,3 +326,21 @@ button:focus-visible, input:focus-visible {
   .profile-dialog { padding:17px; border-radius:16px; }
   .profile-edit-btn { margin-left:0; }
 }
+
+
+/* FORGOT PASSWORD */
+.text-link {
+  display: inline-block;
+  margin-top: 13px;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  color: #9cefe0;
+  font-size: 12px;
+  font-weight: bold;
+}
+.text-link:hover { color: #ffffff; text-decoration: underline; }
+.forgot-panel { text-align: left; margin-top: 12px; }
+.forgot-panel h3 { text-align: center; margin: 12px 0; }
+.forgot-note { text-align: center; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.forgot-panel .primary-btn { margin-top: 5px; }

@@ -101,6 +101,110 @@ authForm.addEventListener("submit", async event => {
 });
 
 
+
+// ================= FORGOT PASSWORD / EMAIL OTP =================
+const forgotPanel = $("forgotPasswordPanel");
+const forgotLink = $("forgotPasswordLink");
+const forgotMessage = $("forgotMessage");
+const forgotEmail = $("forgotEmail");
+const resetFields = $("resetFields");
+const authTabs = $("loginTab").parentElement;
+
+forgotLink.addEventListener("click", () => {
+  forgotEmail.value = emailInput.value.trim();
+  authForm.classList.add("hidden");
+  authTabs.classList.add("hidden");
+  forgotPanel.classList.remove("hidden");
+  forgotMessage.textContent = "";
+  resetFields.classList.add("hidden");
+});
+
+$("backToLogin").addEventListener("click", () => {
+  forgotPanel.classList.add("hidden");
+  authForm.classList.remove("hidden");
+  authTabs.classList.remove("hidden");
+  emailInput.value = forgotEmail.value.trim();
+  showMessage("");
+});
+
+$("sendResetOtp").addEventListener("click", async () => {
+  const email = forgotEmail.value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    forgotMessage.textContent = "Enter a valid email address.";
+    return;
+  }
+
+  const button = $("sendResetOtp");
+  button.disabled = true;
+  button.textContent = "SENDING...";
+
+  try {
+    const response = await fetch("/api/auth/forgot-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email })
+    });
+    const data = await readResponse(response);
+    if (!response.ok || !data.success) throw new Error(data.message || "Could not send OTP");
+
+    resetFields.classList.remove("hidden");
+    forgotMessage.textContent = data.message;
+    forgotMessage.className = "auth-message success";
+  } catch (error) {
+    forgotMessage.textContent = error.message;
+    forgotMessage.className = "auth-message";
+  } finally {
+    button.disabled = false;
+    button.textContent = "SEND OTP";
+  }
+});
+
+$("resetPasswordBtn").addEventListener("click", async () => {
+  const email = forgotEmail.value.trim();
+  const otp = $("resetOtp").value.trim();
+  const newPassword = $("newResetPassword").value;
+  const button = $("resetPasswordBtn");
+
+  if (!/^\d{6}$/.test(otp)) {
+    forgotMessage.textContent = "Enter the 6-digit OTP.";
+    return;
+  }
+  if (newPassword.length < 8) {
+    forgotMessage.textContent = "New password must be at least 8 characters.";
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = "RESETTING...";
+
+  try {
+    const response = await fetch("/api/auth/reset-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, otp, newPassword })
+    });
+    const data = await readResponse(response);
+    if (!response.ok || !data.success) throw new Error(data.message || "Password reset failed");
+
+    forgotPanel.classList.add("hidden");
+    authForm.classList.remove("hidden");
+    authTabs.classList.remove("hidden");
+    emailInput.value = email;
+    passwordInput.value = "";
+    $("resetOtp").value = "";
+    $("newResetPassword").value = "";
+    setMode("login");
+    showMessage("Password reset successfully. Please log in.", true);
+  } catch (error) {
+    forgotMessage.textContent = error.message;
+    forgotMessage.className = "auth-message";
+  } finally {
+    button.disabled = false;
+    button.textContent = "RESET PASSWORD";
+  }
+});
+
+
 function ensurePresenceElements() {
   const status = $("chatStatus");
   if (!status) return;

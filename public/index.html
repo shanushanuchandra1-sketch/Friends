@@ -34,8 +34,33 @@
         </div>
       </div>
       <button id="authSubmit" class="primary-btn" type="submit">LOGIN</button>
+      <button id="forgotPasswordLink" class="text-link" type="button">Forgot Password?</button>
       <p id="authMessage" class="auth-message"></p>
     </form>
+
+    <div id="forgotPasswordPanel" class="forgot-panel hidden">
+      <h3>Reset Your Password</h3>
+      <p class="forgot-note">Enter your registered email address to receive a 6-digit code.</p>
+      <div class="field">
+        <label>Email Address</label>
+        <input id="forgotEmail" type="email" autocomplete="email" placeholder="Enter registered email">
+      </div>
+      <button id="sendResetOtp" class="primary-btn" type="button">SEND OTP</button>
+
+      <div id="resetFields" class="hidden">
+        <div class="field">
+          <label>6-Digit OTP</label>
+          <input id="resetOtp" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="Enter OTP">
+        </div>
+        <div class="field">
+          <label>New Password</label>
+          <input id="newResetPassword" type="password" minlength="8" maxlength="72" autocomplete="new-password" placeholder="At least 8 characters">
+        </div>
+        <button id="resetPasswordBtn" class="primary-btn" type="button">RESET PASSWORD</button>
+      </div>
+      <p id="forgotMessage" class="auth-message"></p>
+      <button id="backToLogin" class="text-link" type="button">← Back to Login</button>
+    </div>
     <p class="footer-text">Always Together ❤️</p>
   </div>
 </div>
