@@ -20,6 +20,18 @@ let currentGroup = null;
 let typingTimeout = null;
 let searchTimer = null;
 
+async function readResponse(response) {
+  const text = await response.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    return {
+      success: false,
+      message: text || `Request failed (${response.status})`
+    };
+  }
+}
+
 async function api(url, options = {}) {
   const response = await fetch(url, {
     ...options,
@@ -29,7 +41,7 @@ async function api(url, options = {}) {
       ...(options.headers || {})
     }
   });
-  const data = await response.json();
+  const data = await readResponse(response);
   if (!response.ok || !data.success) throw new Error(data.message || "Request failed");
   return data;
 }
@@ -76,7 +88,7 @@ authForm.addEventListener("submit", async event => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload)
     });
-    const data = await response.json();
+    const data = await readResponse(response);
     if (!response.ok || !data.success) throw new Error(data.message || "Login failed");
     token = data.token;
     await showDashboard(data.user);

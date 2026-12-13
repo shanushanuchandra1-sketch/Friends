@@ -19,8 +19,24 @@ const router = express.Router();
 const loginLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
+  skipSuccessfulRequests: true,
   standardHeaders: "draft-8",
-  legacyHeaders: false
+  legacyHeaders: false,
+  handler: (req, res) => res.status(429).json({
+    success: false,
+    message: "Too many failed attempts. Please wait 15 minutes and try again."
+  })
+});
+
+const registerLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 5,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  handler: (req, res) => res.status(429).json({
+    success: false,
+    message: "Too many registration attempts. Please try again later."
+  })
 });
 
 function makeToken(user) {
@@ -45,7 +61,7 @@ function safeUser(user) {
   };
 }
 
-router.post("/register", loginLimit, async (req, res) => {
+router.post("/register", registerLimit, async (req, res) => {
   try {
     const name = String(req.body.name || "").trim();
     const email = String(req.body.email || "").trim().toLowerCase();
