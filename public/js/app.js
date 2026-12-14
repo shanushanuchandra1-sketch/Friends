@@ -561,19 +561,23 @@ function renderMessage(message, myId) {
   item.className = "message-item";
   item.dataset.messageId = message.id || "";
 
+  const isMine = message.senderId === myId;
   const bubble = document.createElement("div");
-  bubble.className = "bubble" + (message.senderId === myId ? " mine" : "");
+  bubble.className = "bubble" + (isMine ? " mine" : "");
 
-  if (message.senderName && message.senderId !== myId && !currentFriend) {
+  if (message.senderName && !isMine && !currentFriend) {
     const sender = document.createElement("strong");
     sender.className = "message-sender";
+
     if (message.senderAvatarUrl) {
       const photo = document.createElement("img");
       photo.src = message.senderAvatarUrl;
       photo.alt = "";
-      photo.style.cssText = "width:22px;height:22px;object-fit:cover;border-radius:50%;vertical-align:middle;margin-right:6px;";
+      photo.style.cssText =
+        "width:22px;height:22px;object-fit:cover;border-radius:50%;vertical-align:middle;margin-right:6px;";
       bubble.appendChild(photo);
     }
+
     sender.textContent = message.senderName;
     bubble.appendChild(sender);
   }
@@ -581,7 +585,8 @@ function renderMessage(message, myId) {
   if (message.replyTo) {
     const quote = document.createElement("div");
     quote.className = "reply-quote";
-    quote.textContent = `${message.replyTo.senderName || "Reply"}: ${message.replyTo.message || ""}`;
+    quote.textContent =
+      `${message.replyTo.senderName || "Reply"}: ${message.replyTo.message || ""}`;
     bubble.appendChild(quote);
   }
 
@@ -622,34 +627,112 @@ function renderMessage(message, myId) {
   });
 
   const time = document.createElement("small");
-  time.textContent = new Date(message.createdAt).toLocaleTimeString([], {
-    hour: "2-digit", minute: "2-digit"
-  }) + (message.edited ? " • edited" : "");
+  time.textContent =
+    new Date(message.createdAt).toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit"
+    }) + (message.edited ? " • edited" : "");
   bubble.appendChild(time);
 
   item.appendChild(bubble);
 
-  const toolbar = document.createElement("div");
-  toolbar.className = "message-toolbar";
-
-  const addAction = (label, action) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "message-action";
-    button.textContent = label;
-    button.onclick = action;
-    toolbar.appendChild(button);
-  };
-
   if (message.id) {
-    addAction("↩ Reply", () => {
-      setReplyTarget(message);
+    const menuButton = document.createElement("button");
+    menuButton.type = "button";
+    menuButton.className = "message-menu-trigger";
+    menuButton.textContent = "⋮";
+    menuButton.title = "Message options";
+    menuButton.setAttribute("aria-label", "Message options");
+
+    const menu = document.createElement("div");
+    menu.className = "message-context-menu hidden";
+
+    const closeMenu = () => menu.classList.add("hidden");
+
+    const addMenuAction = (label, action, className = "") => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "message-menu-action " + className;
+      button.textContent = label;
+      button.addEventListener("click", async event => {
+        event.stopPropagation();
+        closeMenu();
+        await action();
+      });
+      menu.appendChild(button);
+    };
+
+    addMenuAction("↩  Reply", () => setReplyTarget(message));
+
+    addMenuAction("📋  Copy", async () => {
+      const text = message.message || "";
+      if (!text) {
+        alert("There is no text to copy.");
+        return;
+      }
+
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          throw new Error("Clipboard unavailable");
+        }
+      } catch {
+        const textarea = document.createElement("textarea");
+        textarea.value = text;
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+
+        try {
+          if (!document.execCommand("copy")) {
+            prompt("Copy message:", text);
+          }
+        } catch {
+          prompt("Copy message:", text);
+        }
+
+        textarea.remove();
+      }
     });
 
-    if (!message.deleted && message.senderId === myId) {
-      addAction("✎ Edit", async () => {
-        const updated = prompt("Edit your message:", message.message);
+    if (!message.deleted) {
+      const reactions = document.createElement("div");
+      reactions.className = "message-menu-reactions";
+
+      ["❤️", "😂", "👍", "😮"].forEach(emoji => {
+        const reactionButton = document.createElement("button");
+        reactionButton.type = "button";
+        reactionButton.textContent = emoji;
+        reactionButton.title = "React " + emoji;
+
+        reactionButton.addEventListener("click", async event => {
+          event.stopPropagation();
+          closeMenu();
+
+          try {
+            await api(`/api/social/messages/${message.id}/reactions`, {
+              method: "POST",
+              body: JSON.stringify({ emoji })
+            });
+            await reloadCurrentMessages();
+          } catch (error) {
+            alert(error.message);
+          }
+        });
+
+        reactions.appendChild(reactionButton);
+      });
+
+      menu.appendChild(reactions);
+    }
+
+    if (!message.deleted && isMine) {
+      addMenuAction("✎  Edit", async () => {
+        const updated = prompt("Edit your message:", message.message || "");
         if (updated === null || !updated.trim()) return;
+
         try {
           await api(`/api/social/messages/${message.id}`, {
             method: "PATCH",
@@ -661,8 +744,9 @@ function renderMessage(message, myId) {
         }
       });
 
-      addAction("Delete", async () => {
+      addMenuAction("🗑  Delete", async () => {
         if (!confirm("Delete this message?")) return;
+
         try {
           await api(`/api/social/messages/${message.id}`, {
             method: "DELETE"
@@ -671,44 +755,94 @@ function renderMessage(message, myId) {
         } catch (error) {
           alert(error.message);
         }
-      });
+      }, "danger");
     }
 
-    if (!message.deleted) {
-      ["❤️", "😂", "👍", "😮"].forEach(emoji => {
-        addAction(emoji, async () => {
-          try {
-            await api(`/api/social/messages/${message.id}/reactions`, {
-              method: "POST",
-              body: JSON.stringify({ emoji })
-            });
-            await reloadCurrentMessages();
-          } catch (error) {
-            alert(error.message);
-          }
-        });
+    item.appendChild(menu);
+
+    const openMenu = event => {
+      if (event) event.preventDefault();
+      document.querySelectorAll(".message-context-menu").forEach(other => {
+        if (other !== menu) other.classList.add("hidden");
       });
-    }
+      menu.classList.toggle("hidden");
+    };
+
+    menuButton.addEventListener("click", event => {
+      event.stopPropagation();
+      openMenu(event);
+    });
+
+    item.appendChild(menuButton);
+
+    item.addEventListener("contextmenu", event => {
+      if (event.target.closest("button, video")) return;
+      openMenu(event);
+    });
+
+    let pressTimer = null;
+    let longPressTriggered = false;
+
+    item.addEventListener("touchstart", event => {
+      if (event.target.closest("button, video")) return;
+
+      longPressTriggered = false;
+      pressTimer = setTimeout(() => {
+        longPressTriggered = true;
+        openMenu();
+      }, 550);
+    }, { passive: true });
+
+    ["touchend", "touchmove", "touchcancel"].forEach(type => {
+      item.addEventListener(type, () => {
+        clearTimeout(pressTimer);
+      }, { passive: true });
+    });
+
+    item.addEventListener("click", event => {
+      if (longPressTriggered) {
+        event.preventDefault();
+        event.stopPropagation();
+        longPressTriggered = false;
+      }
+    });
   }
-
-  item.appendChild(toolbar);
 
   if (message.reactions?.length) {
     const reactions = document.createElement("div");
     reactions.className = "message-reactions";
+
     const counts = {};
-    message.reactions.forEach(r => {
-      counts[r.emoji] = (counts[r.emoji] || 0) + 1;
+    message.reactions.forEach(reaction => {
+      counts[reaction.emoji] = (counts[reaction.emoji] || 0) + 1;
     });
+
     reactions.textContent = Object.entries(counts)
       .map(([emoji, count]) => `${emoji} ${count}`)
       .join("  ");
+
     item.appendChild(reactions);
   }
 
   $("messages").appendChild(item);
   $("messages").scrollTop = $("messages").scrollHeight;
 }
+
+document.addEventListener("click", event => {
+  if (event.target.closest(".message-menu-trigger, .message-context-menu")) return;
+
+  document.querySelectorAll(".message-context-menu").forEach(menu => {
+    menu.classList.add("hidden");
+  });
+});
+
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape") {
+    document.querySelectorAll(".message-context-menu").forEach(menu => {
+      menu.classList.add("hidden");
+    });
+  }
+});
 
 function setReplyTarget(message) {
   replyTarget = {

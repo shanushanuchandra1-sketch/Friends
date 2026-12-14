@@ -344,3 +344,118 @@ button:focus-visible, input:focus-visible {
 .forgot-panel h3 { text-align: center; margin: 12px 0; }
 .forgot-note { text-align: center; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .forgot-panel .primary-btn { margin-top: 5px; }
+
+
+/* WHATSAPP STYLE MESSAGE MENU */
+.message-item {
+  position: relative;
+  overflow: visible;
+}
+
+.bubble {
+  position: relative;
+  padding-right: 38px;
+}
+
+.message-menu-trigger {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 25px;
+  height: 27px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: #172744;
+  color: #dce8fa;
+  font-size: 20px;
+  line-height: 1;
+  opacity: .75;
+  z-index: 2;
+}
+
+.message-menu-trigger:hover,
+.message-menu-trigger:focus-visible {
+  opacity: 1;
+  background: #20b99b;
+  color: #102039;
+}
+
+.message-context-menu {
+  position: absolute;
+  top: 38px;
+  right: 4px;
+  z-index: 100;
+  width: 205px;
+  max-width: calc(100vw - 35px);
+  padding: 7px;
+  border: 1px solid #526487;
+  border-radius: 13px;
+  background: #172744;
+  box-shadow: 0 12px 35px #0009;
+}
+
+.message-context-menu.hidden {
+  display: none !important;
+}
+
+.message-menu-action {
+  display: block;
+  width: 100%;
+  padding: 10px 11px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #e5edfa;
+  text-align: left;
+  font-size: 13px;
+}
+
+.message-menu-action:hover {
+  background: #263b5d;
+}
+
+.message-menu-action.danger {
+  color: #ff9baf;
+}
+
+.message-menu-reactions {
+  display: flex;
+  justify-content: space-around;
+  gap: 5px;
+  padding: 8px 3px;
+  margin: 3px 0;
+  border-top: 1px solid #354668;
+  border-bottom: 1px solid #354668;
+}
+
+.message-menu-reactions button {
+  min-width: 34px;
+  padding: 6px 3px;
+  border: 0;
+  border-radius: 8px;
+  background: #202f50;
+  color: white;
+  font-size: 18px;
+}
+
+.message-menu-reactions button:hover {
+  background: #28566a;
+}
+
+@media (max-width: 700px) {
+  .message-item {
+    max-width: 95%;
+  }
+
+  .message-menu-trigger {
+    opacity: 1;
+    width: 27px;
+    height: 29px;
+  }
+
+  .message-context-menu {
+    top: 36px;
+    right: 2px;
+  }
+}
