@@ -637,13 +637,6 @@ function renderMessage(message, myId) {
   item.appendChild(bubble);
 
   if (message.id) {
-    const menuButton = document.createElement("button");
-    menuButton.type = "button";
-    menuButton.className = "message-menu-trigger";
-    menuButton.textContent = "⋮";
-    menuButton.title = "Message options";
-    menuButton.setAttribute("aria-label", "Message options");
-
     const menu = document.createElement("div");
     menu.className = "message-context-menu hidden";
 
@@ -762,18 +755,45 @@ function renderMessage(message, myId) {
 
     const openMenu = event => {
       if (event) event.preventDefault();
+
+      if (!menu.classList.contains("hidden")) {
+        menu.classList.add("hidden");
+        return;
+      }
+
       document.querySelectorAll(".message-context-menu").forEach(other => {
-        if (other !== menu) other.classList.add("hidden");
+        other.classList.add("hidden");
       });
-      menu.classList.toggle("hidden");
+
+      menu.classList.remove("hidden");
+
+      const rect = item.getBoundingClientRect();
+      const menuRect = menu.getBoundingClientRect();
+      const margin = 12;
+
+      let left = isMine
+        ? rect.right - menuRect.width
+        : rect.left;
+
+      left = Math.max(
+        margin,
+        Math.min(left, window.innerWidth - menuRect.width - margin)
+      );
+
+      let top = rect.bottom + 6;
+
+      if (top + menuRect.height > window.innerHeight - margin) {
+        top = rect.top - menuRect.height - 6;
+      }
+
+      top = Math.max(
+        margin,
+        Math.min(top, window.innerHeight - menuRect.height - margin)
+      );
+
+      menu.style.left = left + "px";
+      menu.style.top = top + "px";
     };
-
-    menuButton.addEventListener("click", event => {
-      event.stopPropagation();
-      openMenu(event);
-    });
-
-    item.appendChild(menuButton);
 
     item.addEventListener("contextmenu", event => {
       if (event.target.closest("button, video")) return;

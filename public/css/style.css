@@ -459,3 +459,54 @@ button:focus-visible, input:focus-visible {
     right: 2px;
   }
 }
+
+
+/* WHATSAPP NATURAL MESSAGE LAYOUT */
+.message-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: fit-content;
+  max-width: min(78%, 560px);
+  min-width: 0;
+  overflow: visible;
+}
+
+.message-item:has(.bubble.mine) {
+  align-self: flex-end;
+}
+
+.message-item:not(:has(.bubble.mine)) {
+  align-self: flex-start;
+}
+
+.message-item .bubble {
+  box-sizing: border-box;
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 64px;
+  padding: 10px 14px;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.message-context-menu {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: auto;
+  width: 205px;
+  max-width: calc(100vw - 24px);
+  z-index: 9999;
+}
+
+@media (max-width: 700px) {
+  .message-item {
+    max-width: 82%;
+  }
+
+  .message-item .bubble {
+    max-width: 100%;
+  }
+}
