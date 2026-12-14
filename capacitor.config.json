@@ -1,0 +1,9 @@
+{
+  "appId": "com.friends.messaging",
+  "appName": "FRIENDS",
+  "webDir": "public",
+  "server": {
+    "url": "https://friends-n4j9.onrender.com",
+    "cleartext": false
+  }
+}

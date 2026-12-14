@@ -6,6 +6,9 @@
 <meta name="theme-color" content="#101D35">
 <title>FRIENDS - Connect Chat Share</title>
 <link rel="stylesheet" href="/css/style.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
 </head>
 <body>
 <div id="authScreen" class="auth-screen">
@@ -68,6 +71,7 @@
 <div id="appScreen" class="app hidden">
   <header class="top">
     <div class="logo">💬 FRIENDS</div>
+    <button id="appInstallTopBtn" class="app-install-top" type="button">⬇ INSTALL APP</button>
     <div class="top-right">
       <span class="status">● CONNECTED</span>
       <button id="logoutBtn" class="logout-btn">LOGOUT</button>
@@ -96,6 +100,13 @@
         <button id="createGroupBtn" class="mini-btn">+ CREATE</button>
       </div>
       <div id="groupsList" class="user-list"></div>
+
+      <div class="app-download-panel">
+        <div class="app-download-title">📲 FRIENDS APP</div>
+        <p>Install FRIENDS on your phone for quick access.</p>
+        <button id="appInstallSideBtn" class="app-download-btn" type="button">⬇ INSTALL PWA</button>
+        <button class="app-download-btn apk-coming-soon" type="button" disabled>ANDROID APK · COMING SOON</button>
+      </div>
     </aside>
 
     <section class="chat">

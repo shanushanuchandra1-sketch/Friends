@@ -1594,3 +1594,59 @@ function openProfilePhoto(src, name) {
     }
   };
 })();
+
+
+/* ================= FRIENDS PWA INSTALL ================= */
+let friendsInstallPrompt = null;
+
+const friendsInstallButtons = [
+  $("appInstallTopBtn"),
+  $("appInstallSideBtn")
+].filter(Boolean);
+
+function showInstallHelp() {
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  if (isIOS) {
+    alert('To install FRIENDS: tap the Share button in Safari, then choose "Add to Home Screen".');
+  } else {
+    alert('Open FRIENDS in Chrome. Use the browser menu and choose "Install app" or "Add to Home screen".');
+  }
+}
+
+async function installFriendsApp() {
+  if (!friendsInstallPrompt) {
+    showInstallHelp();
+    return;
+  }
+
+  friendsInstallPrompt.prompt();
+  await friendsInstallPrompt.userChoice;
+  friendsInstallPrompt = null;
+}
+
+friendsInstallButtons.forEach(button => {
+  button.addEventListener("click", installFriendsApp);
+});
+
+window.addEventListener("beforeinstallprompt", event => {
+  event.preventDefault();
+  friendsInstallPrompt = event;
+  friendsInstallButtons.forEach(button => {
+    button.textContent = "⬇ INSTALL FRIENDS";
+  });
+});
+
+window.addEventListener("appinstalled", () => {
+  friendsInstallPrompt = null;
+  friendsInstallButtons.forEach(button => {
+    button.textContent = "✓ FRIENDS INSTALLED";
+    button.disabled = true;
+  });
+});
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/service-worker.js")
+      .catch(error => console.error("FRIENDS offline setup:", error));
+  });
+}

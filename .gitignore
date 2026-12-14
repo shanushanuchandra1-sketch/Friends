@@ -6,3 +6,8 @@ uploads/*
 !uploads/.gitkeep
 *.log
 .DS_Store
+
+# FRIENDS Android build files
+android/.gradle/
+android/**/build/
+android/local.properties
