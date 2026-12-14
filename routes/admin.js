@@ -69,7 +69,7 @@ router.get("/users", async (req, res) => {
 
     const [users, total] = await Promise.all([
       User.find(filter)
-        .select("name email status createdAt")
+        .select("name email friendId status createdAt")
         .sort({ createdAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit),
