@@ -142,7 +142,7 @@ $("sendResetOtp").addEventListener("click", async () => {
     const response = await fetch("/api/auth/forgot-password", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email })
+      body: JSON.stringify({ friendId })
     });
     const data = await readResponse(response);
     if (!response.ok || !data.success) throw new Error(data.message || "Could not send OTP");
@@ -949,9 +949,9 @@ function userCard(user, buttonText, action, secondary = false) {
   info.className = "user-info";
   const name = document.createElement("strong");
   name.textContent = user.name;
-  const email = document.createElement("small");
-  email.textContent = user.email;
-  info.append(name, email);
+  const friendId = document.createElement("small");
+  friendId.textContent = user.friendId || "FRIENDS ID pending";
+  info.append(name, friendId);
 
   const button = document.createElement("button");
   button.className = "mini-btn" + (secondary ? " secondary" : "");
@@ -1065,7 +1065,7 @@ async function openChat(friend) {
     currentConversation = data.conversation.id;
     currentFriend = friend;
     $("chatName").textContent = friend.name;
-    $("chatStatus").textContent = friend.email;
+    $("chatStatus").textContent = friend.friendId || "FRIENDS";
     ensurePresenceElements();
     renderPresence();
     $("typingStatus").textContent = "";
@@ -1254,8 +1254,8 @@ async function openGroup(group) {
       add.className = "mini-btn";
       add.textContent = "ADD MEMBER";
       add.onclick = async () => {
-        const email = prompt("Enter your friend's registered email:");
-        if (!email) return;
+        const friendId = prompt("Enter your friend's FRIENDS ID:");
+        if (!friendId) return;
         try {
           await api(`/api/social/groups/${group.id}/members`, {
             method: "POST",
@@ -1272,10 +1272,10 @@ async function openGroup(group) {
       remove.className = "mini-btn secondary";
       remove.textContent = "REMOVE MEMBER";
       remove.onclick = async () => {
-        const email = prompt("Enter the member's email to remove:");
-        if (!email) return;
+        const friendId = prompt("Enter the member's FRIENDS ID to remove:");
+        if (!friendId) return;
         const member = group.members.find(
-          item => item.email.toLowerCase() === email.trim().toLowerCase()
+          item => (item.friendId || "").toLowerCase() === friendId.trim().toLowerCase()
         );
         if (!member) return alert("Member not found in this group");
         if (!confirm(`Remove ${member.name} from this group?`)) return;
@@ -1327,21 +1327,21 @@ $("createGroupBtn").addEventListener("click", async () => {
   const name = prompt("Enter group name (2-50 characters):");
   if (!name) return;
 
-  const emailsText = prompt(
-    "Enter your existing friends' email addresses separated by commas.\nYou can leave this empty to create a group with yourself."
+  const friendIdsText = prompt(
+    "Enter your existing friends' FRIENDS IDs separated by commas.\nYou can leave this empty to create a group with yourself."
   );
 
-  if (emailsText === null) return;
+  if (friendIdsText === null) return;
 
-  const memberEmails = emailsText
+  const memberFriendIds = friendIdsText
     .split(",")
-    .map(email => email.trim())
+    .map(friendId => friendId.trim().toLowerCase())
     .filter(Boolean);
 
   try {
     const data = await api("/api/social/groups", {
       method: "POST",
-      body: JSON.stringify({ name, memberEmails })
+      body: JSON.stringify({ name, memberFriendIds })
     });
 
     alert(data.message);

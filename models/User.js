@@ -16,6 +16,8 @@ const userSchema = new mongoose.Schema({
     trim: true,
     index: true
   },
+  friendId: { type: String, unique: true, sparse: true, trim: true, lowercase: true },
+  friendIdEmailSentAt: { type: Date, default: null },
   status: { type: String, enum: ["active", "suspended", "banned"], default: "active" },
   about: { type: String, maxlength: 160, default: "" },
   avatarData: { type: String, default: "" },

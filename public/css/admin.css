@@ -37,3 +37,12 @@ input:focus{border-color:var(--teal)}
 #pageInfo,.muted,.foot{color:var(--muted);font-size:12px}
 .foot{text-align:center;margin:25px}
 @media(max-width:650px){.admin-wrap{padding:9px}.brand{font-size:16px}.brand span{font-size:8px}.stats{grid-template-columns:repeat(2,1fr)}.panel-head{align-items:stretch;flex-direction:column}.panel-head input{max-width:none}.user-row{align-items:flex-start;flex-wrap:wrap}.user-info{min-width:65%}.actions{width:100%;padding-left:0}.welcome{margin:20px 4px}}
+
+.friend-id-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:18px}
+.friend-id-stats article{background:#101d35;border:1px solid var(--line);border-radius:10px;padding:13px}
+.friend-id-stats small{display:block;color:var(--muted);font-size:11px}
+.friend-id-stats strong{display:block;color:var(--teal);font-size:23px;margin-top:8px}
+.friend-id-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.friend-id-actions button{width:auto;margin:0}
+#friendIdMessage{margin-top:12px}
+@media(max-width:650px){.friend-id-stats{grid-template-columns:repeat(2,1fr)}.friend-id-actions button{width:100%}}

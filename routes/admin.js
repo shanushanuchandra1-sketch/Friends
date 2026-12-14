@@ -4,6 +4,7 @@ const User = require("../models/User");
 const Message = require("../models/Message");
 const Conversation = require("../models/Conversation");
 const adminOnly = require("../middleware/admin");
+const { generateFriendId, sendFriendIdEmail } = require("../utils/friendIds");
 
 const router = express.Router();
 
@@ -26,7 +27,7 @@ router.get("/overview", async (req, res) => {
       User.countDocuments({ status: { $in: ["active", null] } }),
       User.countDocuments({ status: "suspended" }),
       User.countDocuments({ status: "banned" }),
-      User.find().select("name email status createdAt")
+      User.find().select("name email friendId status createdAt")
         .sort({ createdAt: -1 }).limit(5)
     ]);
 
@@ -147,6 +148,145 @@ router.patch("/users/:userId/status", async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Could not update user"
+    });
+  }
+});
+
+
+router.get("/friend-ids/status", async (req, res) => {
+  try {
+    const [total, missing, pending, sent] = await Promise.all([
+      User.countDocuments(),
+      User.countDocuments({
+        $or: [
+          { friendId: { $exists: false } },
+          { friendId: null },
+          { friendId: "" }
+        ]
+      }),
+      User.countDocuments({
+        friendId: { $exists: true, $nin: ["", null] },
+        $or: [
+          { friendIdEmailSentAt: null },
+          { friendIdEmailSentAt: { $exists: false } }
+        ]
+      }),
+      User.countDocuments({ friendIdEmailSentAt: { $ne: null } })
+    ]);
+
+    res.json({
+      success: true,
+      total,
+      missing,
+      pending,
+      sent
+    });
+  } catch (error) {
+    console.error("FRIENDS ID status:", error.message);
+    res.status(500).json({ success: false, message: "Could not load FRIENDS ID status" });
+  }
+});
+
+router.post("/friend-ids/assign", async (req, res) => {
+  let assigned = 0;
+
+  try {
+    const users = await User.find({
+      $or: [
+        { friendId: { $exists: false } },
+        { friendId: null },
+        { friendId: "" }
+      ]
+    }).sort({ createdAt: 1, _id: 1 });
+
+    for (const user of users) {
+      const date = user.createdAt || new Date();
+      user.friendId = await generateFriendId(user.name, date);
+      await user.save();
+      assigned++;
+    }
+
+    const [missing, pending] = await Promise.all([
+      User.countDocuments({
+        $or: [
+          { friendId: { $exists: false } },
+          { friendId: null },
+          { friendId: "" }
+        ]
+      }),
+      User.countDocuments({
+        friendId: { $exists: true, $nin: ["", null] },
+        $or: [
+          { friendIdEmailSentAt: null },
+          { friendIdEmailSentAt: { $exists: false } }
+        ]
+      })
+    ]);
+
+    res.json({
+      success: true,
+      assigned,
+      missing,
+      pending,
+      message: assigned
+        ? `${assigned} FRIENDS IDs assigned successfully`
+        : "All users already have FRIENDS IDs"
+    });
+  } catch (error) {
+    console.error("FRIENDS ID assignment:", error.message);
+    res.status(500).json({
+      success: false,
+      assigned,
+      message: `Assignment stopped after ${assigned} users: ${error.message}`
+    });
+  }
+});
+
+router.post("/friend-ids/send", async (req, res) => {
+  let sentNow = 0;
+  let failed = 0;
+
+  try {
+    const users = await User.find({
+      friendId: { $exists: true, $nin: ["", null] },
+      $or: [
+        { friendIdEmailSentAt: null },
+        { friendIdEmailSentAt: { $exists: false } }
+      ]
+    }).sort({ createdAt: 1, _id: 1 }).limit(25);
+
+    for (const user of users) {
+      try {
+        await sendFriendIdEmail(user);
+        user.friendIdEmailSentAt = new Date();
+        await user.save();
+        sentNow++;
+      } catch (error) {
+        failed++;
+        console.error("FRIENDS ID email failed for", user._id, error.message);
+      }
+    }
+
+    const pending = await User.countDocuments({
+      friendId: { $exists: true, $nin: ["", null] },
+      $or: [
+        { friendIdEmailSentAt: null },
+        { friendIdEmailSentAt: { $exists: false } }
+      ]
+    });
+
+    res.json({
+      success: true,
+      sentNow,
+      failed,
+      pending,
+      message: `${sentNow} emails sent; ${failed} failed; ${pending} pending`
+    });
+  } catch (error) {
+    console.error("FRIENDS ID email batch:", error.message);
+    res.status(500).json({
+      success: false,
+      message: "Could not send FRIENDS ID emails"
     });
   }
 });

@@ -44,6 +44,7 @@ $("loginForm").addEventListener("submit", async event => {
     $("adminEmail").textContent = data.user.email;
     showStats(overview.stats);
     await loadUsers();
+    await loadFriendIdStatus();
   } catch (error) {
     token = "";
     $("loginError").textContent = error.message;
@@ -93,12 +94,14 @@ async function loadUsers() {
 
     const email = document.createElement("small");
     email.textContent = user.email;
+    const friendId = document.createElement("small");
+    friendId.textContent = "FRIENDS ID: " + (user.friendId || "Not assigned");
 
     const status = document.createElement("span");
     status.className = "user-status";
     status.textContent = user.status || "active";
 
-    info.append(name, email, status);
+    info.append(name, email, friendId, status);
 
     const actions = document.createElement("div");
     actions.className = "actions";
@@ -135,6 +138,66 @@ async function loadUsers() {
   $("next").disabled = page >= data.pagination.pages;
 }
 
+
+async function loadFriendIdStatus() {
+  const data = await request("/api/admin/friend-ids/status");
+  $("friendIdTotal").textContent = Number(data.total).toLocaleString();
+  $("friendIdMissing").textContent = Number(data.missing).toLocaleString();
+  $("friendIdPending").textContent = Number(data.pending).toLocaleString();
+  $("friendIdSent").textContent = Number(data.sent).toLocaleString();
+  $("sendFriendIdEmails").disabled = data.pending === 0;
+  $("assignFriendIds").disabled = data.missing === 0;
+}
+
+$("friendIdRefresh").onclick = () => {
+  loadFriendIdStatus().catch(error => alert(error.message));
+};
+
+$("assignFriendIds").onclick = async () => {
+  if (!confirm("Assign permanent FRIENDS IDs to all existing accounts that do not have one? No emails will be sent.")) return;
+
+  const button = $("assignFriendIds");
+  button.disabled = true;
+  button.textContent = "ASSIGNING...";
+  try {
+    const data = await request("/api/admin/friend-ids/assign", {
+      method: "POST",
+      body: JSON.stringify({})
+    });
+    $("friendIdMessage").textContent = data.message;
+    await loadFriendIdStatus();
+    await loadUsers();
+    alert(data.message);
+  } catch (error) {
+    alert(error.message);
+  } finally {
+    button.textContent = "ASSIGN MISSING IDs";
+    button.disabled = false;
+  }
+};
+
+$("sendFriendIdEmails").onclick = async () => {
+  if (!confirm("Send FRIENDS ID emails to the next 25 users whose ID email has not been sent? This sends real emails.")) return;
+
+  const button = $("sendFriendIdEmails");
+  button.disabled = true;
+  button.textContent = "SENDING...";
+  try {
+    const data = await request("/api/admin/friend-ids/send", {
+      method: "POST",
+      body: JSON.stringify({})
+    });
+    $("friendIdMessage").textContent = data.message;
+    await loadFriendIdStatus();
+    alert(data.message);
+  } catch (error) {
+    alert(error.message);
+  } finally {
+    button.textContent = "SEND ID EMAILS (25)";
+    button.disabled = false;
+  }
+};
+
 $("search").addEventListener("input", () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => {
@@ -159,6 +222,7 @@ $("refresh").onclick = async () => {
   try {
     await refreshDashboard();
     await loadUsers();
+    await loadFriendIdStatus();
   } catch (error) {
     alert(error.message);
   }
@@ -172,4 +236,5 @@ $("logout").onclick = () => {
   $("login").classList.remove("hidden");
   $("loginForm").reset();
   $("loginError").textContent = "";
+  $("friendIdMessage").textContent = "IDs are assigned separately from email sending.";
 };

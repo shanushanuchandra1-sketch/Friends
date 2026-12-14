@@ -6,6 +6,7 @@ const User = require("../models/User");
 const auth = require("../middleware/auth");
 const multer = require("multer");
 const crypto = require("crypto");
+const { generateFriendId, sendFriendIdEmail } = require("../utils/friendIds");
 
 const profilePhotoUpload = multer({
   storage: multer.memoryStorage(),
@@ -75,6 +76,7 @@ function safeUser(user) {
     id: user._id,
     name: user.name,
     email: user.email,
+    friendId: user.friendId || "",
     createdAt: user.createdAt,
     about: user.about || "",
     avatarUrl: user.avatarData
@@ -121,12 +123,22 @@ router.post("/register", registerLimit, async (req, res) => {
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
+    const friendId = await generateFriendId(name);
 
     const user = await User.create({
       name,
       email,
+      friendId,
       passwordHash
     });
+
+    try {
+      await sendFriendIdEmail(user);
+      user.friendIdEmailSentAt = new Date();
+      await user.save();
+    } catch (emailError) {
+      console.error("FRIENDS ID email pending:", emailError.message);
+    }
 
     res.status(201).json({
       success: true,

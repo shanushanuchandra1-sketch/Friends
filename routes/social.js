@@ -42,7 +42,7 @@ function safeUser(user) {
   return {
     id: id(user._id),
     name: user.name,
-    email: user.email,
+    friendId: user.friendId || "",
     about: user.about || "",
     avatarUrl: user.avatarData
       ? `data:${user.avatarMimeType || "image/jpeg"};base64,${user.avatarData}`
@@ -62,11 +62,8 @@ router.get("/users/search", async (req, res) => {
 
     const users = await User.find({
       _id: { $ne: req.userId },
-      $or: [
-        { name: { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" } },
-        { email: { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" } }
-      ]
-    }).select("name email about avatarData avatarMimeType profileVisibility").limit(15);
+      friendId: q.toLowerCase()
+    }).select("name friendId about avatarData avatarMimeType profileVisibility").limit(15);
 
     const result = [];
 
@@ -141,7 +138,7 @@ router.get("/requests", async (req, res) => {
     const requests = await FriendRequest.find({
       receiver: req.userId,
       status: "pending"
-    }).populate("sender", "name email about avatarData avatarMimeType profileVisibility").sort({ createdAt: -1 });
+    }).populate("sender", "name friendId about avatarData avatarMimeType profileVisibility").sort({ createdAt: -1 });
 
     res.json({
       success: true,
@@ -195,7 +192,7 @@ router.get("/friends", async (req, res) => {
       id(link.sender) === id(req.userId) ? link.receiver : link.sender
     );
 
-    const users = await User.find({ _id: { $in: ids } }).select("name email about avatarData avatarMimeType profileVisibility");
+    const users = await User.find({ _id: { $in: ids } }).select("name friendId about avatarData avatarMimeType profileVisibility");
 
     res.json({ success: true, friends: users.map(safeUser) });
   } catch {
@@ -325,8 +322,8 @@ router.get("/groups", async (req, res) => {
       type: "group",
       participants: req.userId
     })
-      .populate("participants", "name email about avatarData avatarMimeType profileVisibility")
-      .populate("createdBy", "name email about avatarData avatarMimeType profileVisibility")
+      .populate("participants", "name friendId about avatarData avatarMimeType profileVisibility")
+      .populate("createdBy", "name friendId about avatarData avatarMimeType profileVisibility")
       .sort({ lastMessageAt: -1 });
 
     res.json({
@@ -347,12 +344,12 @@ router.get("/groups", async (req, res) => {
   }
 });
 
-// Create a group using existing friends' email addresses
+// Create a group using existing friends FRIENDS IDs
 router.post("/groups", async (req, res) => {
   try {
     const name = String(req.body.name || "").trim();
-    const emails = Array.isArray(req.body.memberEmails)
-      ? req.body.memberEmails
+    const friendIds = Array.isArray(req.body.memberFriendIds)
+      ? req.body.memberFriendIds
       : [];
 
     if (name.length < 2 || name.length > 50) {
@@ -362,25 +359,25 @@ router.post("/groups", async (req, res) => {
       });
     }
 
-    if (emails.length > 49) {
+    if (friendIds.length > 49) {
       return res.status(400).json({
         success: false,
         message: "Maximum 50 members are allowed"
       });
     }
 
-    const uniqueEmails = [...new Set(
-      emails.map(e => String(e).trim().toLowerCase()).filter(Boolean)
+    const uniqueFriendIds = [...new Set(
+      friendIds.map(value => String(value).trim().toLowerCase()).filter(Boolean)
     )];
 
-    const users = uniqueEmails.length
-      ? await User.find({ email: { $in: uniqueEmails } }).select("name email about avatarData avatarMimeType profileVisibility")
+    const users = uniqueFriendIds.length
+      ? await User.find({ friendId: { $in: uniqueFriendIds } }).select("name friendId about avatarData avatarMimeType profileVisibility")
       : [];
 
-    if (users.length !== uniqueEmails.length) {
+    if (users.length !== uniqueFriendIds.length) {
       return res.status(400).json({
         success: false,
-        message: "One or more member emails were not found"
+        message: "One or more FRIENDS IDs were not found"
       });
     }
 
@@ -388,7 +385,7 @@ router.post("/groups", async (req, res) => {
       if (!await areFriends(req.userId, user._id)) {
         return res.status(403).json({
           success: false,
-          message: `${user.email} is not your friend`
+          message: `${user.friendId} is not your friend`
         });
       }
     }
@@ -424,10 +421,10 @@ router.post("/groups", async (req, res) => {
 // Add a friend to a group (group admin only)
 router.post("/groups/:groupId/members", async (req, res) => {
   try {
-    const email = String(req.body.email || "").trim().toLowerCase();
+    const friendId = String(req.body.friendId || "").trim().toLowerCase();
 
-    if (!mongoose.isValidObjectId(req.params.groupId) || !email) {
-      return res.status(400).json({ success: false, message: "Invalid group or email" });
+    if (!mongoose.isValidObjectId(req.params.groupId) || !friendId) {
+      return res.status(400).json({ success: false, message: "Invalid group or FRIENDS ID" });
     }
 
     const group = await Conversation.findOne({
@@ -444,7 +441,7 @@ router.post("/groups/:groupId/members", async (req, res) => {
       });
     }
 
-    const user = await User.findOne({ email }).select("name email about avatarData avatarMimeType profileVisibility");
+    const user = await User.findOne({ friendId }).select("name friendId about avatarData avatarMimeType profileVisibility");
 
     if (!user) {
       return res.status(404).json({ success: false, message: "User not found" });
