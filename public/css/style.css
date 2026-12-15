@@ -544,10 +544,14 @@ button:focus-visible, input:focus-visible {
   font-weight: 800;
   cursor: pointer;
 }
-.app-download-btn.apk-coming-soon {
-  background: #263653;
-  color: #aab8ce;
-  cursor: not-allowed;
+.app-download-btn.apk-download-link {
+  display: block;
+  box-sizing: border-box;
+  text-align: center;
+  text-decoration: none;
+  background: linear-gradient(100deg, #20b99b, #278bd1);
+  color: #ffffff;
+  cursor: pointer;
 }
 .app-install-top {
   display: none;
